@@ -2,6 +2,8 @@
 
 A small, browser-based working demo made for **Talent Corner's Founder's Office Tech/AI idea challenge** (one idea, max 3 slides, reply by 28 Dec 2026).
 
+**Live demo:** https://shaikhsoheltm786-hue.github.io/shortlist-copilot/
+
 It tries to show one thing: how a recruiter's **first pass from a requirement to a first shortlist** could take up to **50% less manual time**, with the recruiter still making every decision.
 
 > This is a rule-based demo with sample data. It is not connected to Saarthi 360, has no login/API, and does not use any real candidate, client or company data. The 50% is a pilot target to measure, not a measured result or a promise.
