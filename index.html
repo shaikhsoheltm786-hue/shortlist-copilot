@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shortlist Copilot - working demo</title>
+  <meta name="description" content="Shortlist Copilot: a working browser demo that turns a JD into a scorecard, screens resumes with evidence, drafts Quality Call Pitch questions and logs recruiter decisions.">
+  <meta name="theme-color" content="#F7F1E4">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">SC</div>
+        <div>
+          <h1>Shortlist Copilot</h1>
+          <p class="sub">A working demo by Sohel Shaikh &middot; for Talent Corner's Founder's Office idea challenge</p>
+        </div>
+      </div>
+      <div class="top-right">
+        <span class="tag">Sample data only &middot; not connected to Saarthi 360</span>
+        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Not saved yet</span>
+      </div>
+    </header>
+
+    <div class="strip">
+      <span>Goal: cut manual first-pass effort by up to 50% <em>(pilot target - to measure, not a promise)</em></span>
+      <span>AI drafts. Recruiter decides.</span>
+    </div>
+
+    <nav id="tabs" class="tabs" aria-label="Prototype steps"></nav>
+
+    <main id="app"></main>
+
+    <footer class="foot">
+      Runs fully in your browser. Sample resumes are made up; anything you add stays in this browser only. Final shortlist / hold / reject decisions stay in Saarthi 360.
+    </footer>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>This demo needs JavaScript to run. Please open it in a normal browser with JavaScript enabled.</noscript>
+
+  <script src="data.js"></script>
+  <script src="logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

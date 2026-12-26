@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1C2B3A"/>
+  <path d="M10 44c8 6 36 7 44-1" fill="none" stroke="#FFD966" stroke-width="8" stroke-linecap="round" opacity="0.9"/>
+  <text x="32" y="40" text-anchor="middle" font-family="Segoe Print, Comic Sans MS, cursive" font-size="26" font-weight="700" fill="#FFD966">SC</text>
+</svg>

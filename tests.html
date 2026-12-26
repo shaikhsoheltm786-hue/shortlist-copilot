@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Shortlist Copilot logic tests</title>
+  <style>
+    body { font-family: Consolas, monospace; background: #f7f1e4; color: #1c2b3a; padding: 20px; }
+    pre { white-space: pre-wrap; line-height: 1.5; }
+    .ok { color: #14503f; }
+    .fail { color: #a63a24; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Shortlist Copilot logic tests</h1>
+  <pre id="out">running...</pre>
+  <script src="data.js"></script>
+  <script src="logic.js"></script>
+  <script>
+    (function () {
+      var passed = 0, failed = 0, lines = [];
+      function log(ok, name, detail) {
+        if (ok) { passed++; lines.push('PASS ' + name); }
+        else { failed++; lines.push('FAIL ' + name + (detail ? ' :: ' + detail : '')); }
+      }
+      function eq(a, b, name) {
+        log(JSON.stringify(a) === JSON.stringify(b), name, 'got ' + JSON.stringify(a) + ', expected ' + JSON.stringify(b));
+      }
+      function close(a, b, eps, name) {
+        log(Math.abs(a - b) <= eps, name, 'got ' + a + ', expected ' + b);
+      }
+
+      function roleById(id) {
+        for (var i = 0; i < SAMPLE_ROLES.length; i++) if (SAMPLE_ROLES[i].id === id) return SAMPLE_ROLES[i];
+        return null;
+      }
+
+      // ---- scorecard extraction ----
+      var scHr = buildScorecard(SAMPLE_ROLES[0].jd);
+      eq(scHr.title, 'HR Recruiter (franchise team)', 'HR role title');
+      eq(scHr.location, 'Mumbai', 'HR location');
+      eq([scHr.expMin, scHr.expMax], [0, 3], 'HR experience range');
+      eq(scHr.budgetLpa, 4.2, 'HR budget');
+      eq(scHr.noticeDays, 30, 'HR notice');
+      eq(scHr.must, ['Sourcing', 'Screening', 'Communication', 'MS Excel'], 'HR must-have skills');
+      eq(scHr.good, ['Naukri', 'LinkedIn', 'Recruitment'], 'HR good-to-have skills');
+
+      var scCt = buildScorecard(SAMPLE_ROLES[1].jd);
+      eq(scCt.must, ['Communication', 'MS Excel', 'Data entry', 'Reporting'], 'Campus must-have skills');
+      eq(scCt.good, ['MS Word', 'Email', 'English'], 'Campus good-to-have skills');
+      eq([scCt.expMin, scCt.expMax, scCt.budgetLpa, scCt.noticeDays], [0, 1, 3.0, 15], 'Campus numbers');
+
+      var scBo = buildScorecard(SAMPLE_ROLES[2].jd);
+      eq(scBo.must, ['MS Excel', 'Data entry', 'Accuracy', 'English'], 'Back office must-have skills');
+      eq(scBo.good, ['MS Word', 'Email', 'Tally'], 'Back office good-to-have skills');
+      eq([scBo.expMin, scBo.expMax, scBo.budgetLpa, scBo.noticeDays], [0, 2, 3.2, 30], 'Back office numbers');
+
+      // custom JD fallback: no "Must-have" line
+      var custom = buildScorecard('Role: Office Assistant\nLocation: Nagpur\nWe need good communication and MS Excel. 1 year experience preferred. Salary up to Rs 2.5 LPA. Notice: 15 days.');
+      log(custom.must.length > 0, 'custom JD finds some skills without a must-have line', JSON.stringify(custom.must));
+      log(custom.must.indexOf('MS Excel') !== -1, 'custom JD finds MS Excel', JSON.stringify(custom.must));
+      eq(custom.location, 'Nagpur', 'custom JD location');
+      eq(custom.budgetLpa, 2.5, 'custom JD budget');
+      eq(custom.noticeDays, 15, 'custom JD notice');
+
+      // ---- phrase matching should not be fooled by "excellent" ----
+      log(!matchesPhrase('excellent communication skills', 'excel'), 'excel does not match excellent');
+      log(matchesPhrase('worked in MS Excel daily', 'excel'), 'excel matches MS Excel');
+      log(matchesPhrase('strong communication', 'communicat*'), 'communicat* matches communication');
+      log(!matchesPhrase('good team player', 'excel'), 'excel not found in unrelated text');
+
+      // ---- screening results ----
+      function fitsFor(roleKey) {
+        var sc = buildScorecard(roleById(roleKey).jd);
+        var out = {};
+        CANDIDATES[roleKey].forEach(function (c) { out[c.id] = evaluateCandidate(sc, c).fit; });
+        return out;
+      }
+      eq(fitsFor('hr-recruiter'), { hr1: 'strong', hr2: 'call', hr3: 'strong', hr4: 'gap', hr5: 'call', hr6: 'strong' }, 'HR fit calls');
+      eq(fitsFor('campus-trainee'), { ct1: 'strong', ct2: 'call', ct3: 'call', ct4: 'gap', ct5: 'call', ct6: 'strong' }, 'Campus fit calls');
+      eq(fitsFor('back-office'), { bo1: 'strong', bo2: 'call', bo3: 'call', bo4: 'call', bo5: 'gap', bo6: 'call' }, 'Back office fit calls');
+
+      // detail checks
+      var evHr1 = evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][0]);
+      eq(evHr1.mustCount + '/' + evHr1.mustTotal, '4/4', 'HR1 matches all must-haves');
+      eq(evHr1.flags.length, 0, 'HR1 has no flags');
+      log(evHr1.mustMatched[0].evidence.indexOf('Sourced') !== -1, 'HR1 sourcing evidence is an exact resume line', evHr1.mustMatched[0].evidence);
+
+      var evHr2 = evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][1]);
+      log(evHr2.flags.some(function (f) { return f.type === 'notice'; }), 'HR2 flagged for 45-day notice');
+
+      var evHr5 = evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][4]);
+      log(evHr5.flags.some(function (f) { return f.type === 'location'; }), 'HR5 flagged for relocation');
+
+      var evBo2 = evaluateCandidate(scBo, CANDIDATES['back-office'][1]);
+      eq(evBo2.mustMissing, ['English'], 'BO2 missing English');
+      eq(evBo2.fit, 'call', 'BO2 is still worth a call');
+
+      var evHr4 = evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][3]);
+      eq(evHr4.mustMissing, ['Sourcing', 'Screening'], 'HR4 missing sourcing and screening');
+
+      // ---- questions ----
+      Object.keys(CANDIDATES).forEach(function (key) {
+        var sc = buildScorecard(roleById(key).jd);
+        CANDIDATES[key].forEach(function (c) {
+          var ev = evaluateCandidate(sc, c);
+          var qs = generateQuestions(sc, c, ev);
+          log(qs.length === 5, key + '/' + c.id + ' gets 5 questions');
+          log(qs.every(function (q) { return typeof q === 'string' && q.length > 10; }), key + '/' + c.id + ' questions are non-empty');
+          log(qs[3].indexOf('salary') !== -1, key + '/' + c.id + ' asks about salary');
+          log(qs[4].indexOf('join') !== -1, key + '/' + c.id + ' asks about joining');
+        });
+      });
+      var qHr4 = generateQuestions(scHr, CANDIDATES['hr-recruiter'][3], evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][3]));
+      log(qHr4.some(function (q) { return q.indexOf('Sourcing') !== -1 && q.indexOf('does not show') !== -1; }), 'gap question mentions missing must-have');
+
+      // ---- impact calculator ----
+      var imp = computeImpact({ resumes: 30, manualPerResume: 4, toolPerResume: 2, manualSetup: 25, toolSetup: 12, manualCall: 20, toolCall: 8 });
+      eq([imp.manualTotal, imp.toolTotal, imp.saved], [165, 80, 85], 'impact default totals');
+      close(imp.pct, 51.515, 0.01, 'impact default percent');
+      log(imp.meetsTarget === true, 'impact default meets 50% target');
+      var imp2 = computeImpact({ resumes: 10, manualPerResume: 3, toolPerResume: 2.5, manualSetup: 10, toolSetup: 10, manualCall: 10, toolCall: 10 });
+      log(imp2.meetsTarget === false, 'weak saving does not meet target');
+      var imp3 = computeImpact({ resumes: 0, manualPerResume: 0, toolPerResume: 0, manualSetup: 0, toolSetup: 0, manualCall: 0, toolCall: 0 });
+      eq([imp3.manualTotal, imp3.toolTotal, imp3.saved], [0, 0, 0], 'zero input is safe');
+
+      // ---- decisions count ----
+      var cnt = countDecisions(CANDIDATES['hr-recruiter'], { hr1: 'shortlist', hr2: 'hold', hr4: 'reject', hr6: 'shortlist' });
+      eq(cnt, { shortlist: 2, hold: 1, reject: 1, undecided: 2 }, 'decision counts');
+
+      // ---- custom resume input ----
+      var customSummary = '2 years as an HR recruiter in Mumbai. Sourced candidates on Naukri and screened resumes in MS Excel. Notice period 30 days. Expected salary 3.5 LPA.';
+      var cc = buildCustomCandidate({ name: '  Candidate G ', exp: '2', location: ' Mumbai ', noticeDays: '30', expectedLpa: '3.5', summary: '  ' + customSummary + '  ' }, 'custom-test');
+      log(cc.ok === true, 'custom resume input accepts valid fields');
+      eq([cc.candidate.name, cc.candidate.location, cc.candidate.exp, cc.candidate.noticeDays, cc.candidate.expectedLpa, cc.candidate.custom], ['Candidate G', 'Mumbai', 2, 30, 3.5, true], 'custom resume input trims and normalises fields');
+      var ccEv = evaluateCandidate(scHr, cc.candidate);
+      eq(ccEv.mustMissing, ['Communication'], 'custom resume is screened with evidence and gaps');
+      eq(ccEv.fit, 'call', 'custom resume gets a draft fit label');
+      var ccBad = buildCustomCandidate({ name: '', exp: '', location: '', noticeDays: '-1', expectedLpa: 'abc', summary: 'short' }, 'x');
+      log(ccBad.ok === false && ccBad.errors.length >= 5, 'custom resume input rejects missing fields', JSON.stringify(ccBad.errors));
+      var ccBad2 = buildCustomCandidate({ name: 'G', exp: '1', location: 'Pune', noticeDays: '-5', expectedLpa: '0', summary: customSummary }, 'x');
+      log(ccBad2.ok === false && ccBad2.errors.some(function (e) { return e.indexOf('Notice period') !== -1; }) && ccBad2.errors.some(function (e) { return e.indexOf('Expected pay') !== -1; }), 'custom resume input rejects negative notice and zero pay', JSON.stringify(ccBad2.errors));
+
+      // ---- CSV export ----
+      var csvCands = [
+        CANDIDATES['hr-recruiter'][0],
+        { id: 'c1', name: 'Doe, "JJ"', custom: true, exp: 1, location: 'Mumbai', noticeDays: 30, expectedLpa: 3, summary: 'Sourced candidates and screened resumes with strong communication and MS Excel.' },
+        { id: 'c2', name: '=SUM(1,2)', custom: true, exp: 1, location: 'Mumbai', noticeDays: 30, expectedLpa: 3, summary: 'Sourced candidates and screened resumes with strong communication and MS Excel.' }
+      ];
+      var csv = buildDecisionsCsv(scHr, csvCands, { hr1: 'shortlist', c1: 'hold' });
+      log(csv.indexOf('Candidate,Source,Draft fit,Must-have matched,Decision') === 0, 'CSV starts with expected header');
+      eq(csv.trim().split('\n').length, 4, 'CSV has one row per candidate + header');
+      log(csv.indexOf('"Sample Candidate A","Sample","Strong fit - call","4/4","shortlist"') !== -1, 'CSV includes decision and must-have count');
+      log(csv.indexOf('"Doe, ""JJ""","Added by you","Strong fit - call","4/4","hold"') !== -1, 'CSV escapes quotes and marks added resumes');
+      log(csv.indexOf('"\'=SUM(1,2)"') !== -1, 'CSV guards against formula injection');
+
+      // ---- report export ----
+      var rep = buildReportText(scHr, CANDIDATES['hr-recruiter'].slice(0, 2), { hr1: 'shortlist' }, { hr1: '1. Edited question one?\n2. Edited question two?' }, { hr1: 'Call note line' }, { resumes: 30, manualPerResume: 4, toolPerResume: 2, manualSetup: 25, toolSetup: 12, manualCall: 20, toolCall: 8 }, '26 Dec 2026');
+      log(rep.indexOf('# Shortlist Copilot - screening report') === 0, 'report starts with title');
+      log(rep.indexOf('Rule-based demo report') !== -1 && rep.indexOf('not a measured result') !== -1, 'report carries honest demo disclosure');
+      log(rep.indexOf('- Role: HR Recruiter (franchise team)') !== -1 && rep.indexOf('- Must-have: Sourcing, Screening, Communication, MS Excel') !== -1, 'report includes role scorecard');
+      log(rep.indexOf('- Shortlist: 1') !== -1 && rep.indexOf('- Undecided: 1') !== -1, 'report includes decision counts');
+      log(rep.indexOf('Sourced candidates through Naukri and LinkedIn') !== -1, 'report includes exact resume proof');
+      log(rep.indexOf('Edited question one?') !== -1 && rep.indexOf('Call note line') !== -1, 'report includes edited questions and call notes');
+      log(rep.indexOf('51.5% less manual time') !== -1 && rep.indexOf('meets the 50% target') !== -1, 'report includes effort calculator result');
+      var repEmpty = buildReportText(scHr, [], {}, {}, {}, null, '');
+      log(repEmpty.indexOf('No candidates.') !== -1 && repEmpty.indexOf('not enough example time') !== -1, 'report handles empty candidates without crashing');
+      var repWeak = buildReportText(scHr, [CANDIDATES['hr-recruiter'][0]], {}, {}, {}, { resumes: 10, manualPerResume: 3, toolPerResume: 2.5, manualSetup: 10, toolSetup: 10, manualCall: 10, toolCall: 10 }, '');
+      log(repWeak.indexOf('below the 50% target') !== -1, 'report shows when example numbers miss the target');
+
+      // ---- formatting helpers ----
+      eq([formatMinutes(45), formatMinutes(80), formatMinutes(120), formatMinutes(165)], ['45 min', '1 h 20 min', '2 h', '2 h 45 min'], 'formatMinutes formats totals');
+      eq(safeFileSlug('HR Recruiter (franchise team) - Mumbai!'), 'hr-recruiter-franchise-team-mumbai', 'filename slug is safe');
+
+      // ---- summary ----
+      var summary = 'TOTAL ' + (passed + failed) + ' | PASS ' + passed + ' | FAIL ' + failed;
+      document.title = failed ? 'FAIL' : 'PASS';
+      document.getElementById('out').innerHTML =
+        '<span class="' + (failed ? 'fail' : 'ok') + '">' + summary + '</span>\n\n' +
+        lines.map(function (l) { return '<span class="' + (l.indexOf('FAIL') === 0 ? 'fail' : 'ok') + '">' + l + '</span>'; }).join('\n');
+    })();
+  </script>
+</body>
+</html>
