@@ -88,12 +88,6 @@ function fmtMin(m) {
   return r + ' min';
 }
 
-function fmtNum(v, digits) {
-  var n = parseFloat(v);
-  if (isNaN(n)) return '0';
-  return digits === undefined ? String(n) : n.toFixed(digits);
-}
-
 function loadRole(roleId) {
   state.roleId = roleId;
   state.scorecard = null;
@@ -793,8 +787,8 @@ function buildCallSheetText() {
 
 function stageMapHtml() {
   var helperRows = STAGES.filter(function (s) { return s.n <= 5; }).map(function (s) {
-    var tag = s.tag === 'helper' ? '<span class="tag tag-helper">helper drafts</span>' :
-      (s.tag === 'human' ? '<span class="tag tag-human">recruiter decides</span>' : '<span class="tag tag-none">not changed</span>');
+    var tag = s.tag === 'helper' ? '<span class="stage-tag tag-helper">helper drafts</span>' :
+      (s.tag === 'human' ? '<span class="stage-tag tag-human">recruiter decides</span>' : '<span class="stage-tag tag-none">not changed</span>');
     return '<div class="stage-row ' + (s.tag === 'helper' ? 'is-helper' : (s.tag === 'human' ? 'is-human' : 'is-none')) + '">' +
       '<span class="stage-num">' + s.n + '</span>' +
       '<div class="stage-main"><div class="stage-name">' + esc(s.name) + ' ' + tag + '</div>' +
@@ -1055,10 +1049,7 @@ document.addEventListener('click', function (e) {
   }
 
   if (action === 'reset-questions') {
-    var selId = state.selectedCandidate;
-    var cands = CANDIDATES[state.resumeSetId] || [];
-    var sel = null;
-    for (var i = 0; i < cands.length; i++) if (cands[i].id === selId) sel = cands[i];
+    var sel = findCandidateById(state.selectedCandidate);
     if (sel && state.scorecard) {
       var ev = evaluateCandidate(state.scorecard, sel);
       state.questions[sel.id] = generateQuestions(state.scorecard, sel, ev).join('\n');
@@ -1071,7 +1062,7 @@ document.addEventListener('click', function (e) {
   if (action === 'copy-sheet') {
     var text = buildCallSheetText();
     var done = function () { toast('Call sheet copied to clipboard.'); };
-    var fail = function () { toast('Could not copy automatically. Press Ctrl+A in the boxes above and copy manually.'); };
+    var fail = function () { toast('Could not copy automatically. Press Ctrl+A in each box to copy manually, or use Download .txt for the complete sheet.'); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, fail);
     } else {
@@ -1213,6 +1204,22 @@ document.addEventListener('input', function (e) {
     return;
   }
 
+  if (t.getAttribute && t.getAttribute('data-sc-field')) {
+    var field = t.getAttribute('data-sc-field');
+    if (state.scorecard) {
+      if (field === 'must' || field === 'good') {
+        state.scorecard[field] = parseSkills(t.value);
+      } else if (field === 'expMin' || field === 'expMax' || field === 'budgetLpa' || field === 'noticeDays') {
+        var rawNum = t.value === '' ? NaN : parseFloat(t.value);
+        state.scorecard[field] = isNaN(rawNum) ? '' : rawNum;
+      } else {
+        state.scorecard[field] = t.value;
+      }
+      scheduleSave();
+    }
+    return;
+  }
+
   if (t.getAttribute && t.getAttribute('data-call-field')) {
     var cid = t.getAttribute('data-cand');
     if (t.getAttribute('data-call-field') === 'questions') state.questions[cid] = t.value;
@@ -1234,6 +1241,15 @@ document.addEventListener('change', function (e) {
 
   if (t.id === 'roleSelect') {
     var val = t.value;
+    if (val === state.roleId) return;
+    var hasWork = !!state.scorecard ||
+      Object.keys(state.decisions).length > 0 ||
+      Object.keys(state.questions).length > 0 ||
+      Object.keys(state.callNotes).length > 0;
+    if (hasWork && !window.confirm("Switch sample role? This clears the current role's scorecard, decisions, call-sheet questions and notes. Added resumes are kept.")) {
+      t.value = state.roleId;
+      return;
+    }
     loadRole(val);
     render(true);
     return;
@@ -1241,8 +1257,6 @@ document.addEventListener('change', function (e) {
 
   if (t.id === 'resumeSetSelect') {
     state.resumeSetId = t.value;
-    state.questions = {};
-    state.callNotes = {};
     state.selectedCandidate = null;
     state.showAddResume = false;
     render(false);

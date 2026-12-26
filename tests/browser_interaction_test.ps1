@@ -101,6 +101,8 @@ try {
     else { $script:failed++; Write-Output "FAIL $name" }
   }
 
+  Eval "window.confirm = function(){ return true; }; true" | Out-Null
+
   # 1. initial screen
   Check "step 1 heading renders" ((Eval "document.querySelector('#app h2') && document.querySelector('#app h2').textContent") -eq "Start with the requirement")
   Check "five tabs render" ((Eval "document.querySelectorAll('#tabs .tab').length") -eq 5)
@@ -111,6 +113,10 @@ try {
   Check "clicking Build goes to scorecard step" ((Eval "state.step") -eq 2)
   Check "scorecard draft parsed skills" ((Eval "state.scorecard.must.join('|')") -eq "Sourcing|Screening|Communication|MS Excel")
   Check "scorecard fields rendered" ((Eval "document.querySelector('#scTitle').value") -eq "HR Recruiter (franchise team)")
+  Eval "var m = document.querySelector('#scMust'); m.value = 'Sourcing, Screening, MS Excel'; m.dispatchEvent(new Event('input', {bubbles:true})); true" | Out-Null
+  Check "scorecard draft edits update state immediately" ((Eval "state.scorecard.must.join('|')") -eq "Sourcing|Screening|MS Excel")
+  Start-Sleep -Milliseconds 300
+  Check "scorecard draft edit autosaved before approval" ((Eval "JSON.parse(localStorage.getItem('shortlistCopilot.v2')).scorecard.must.join('|')") -eq "Sourcing|Screening|MS Excel")
 
   # 3. editing and approving
   Eval "document.querySelector('#scMust').value = 'Sourcing, Screening, MS Excel'; document.querySelector('#scGood').value = 'Communication, Naukri'; document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
@@ -183,7 +189,9 @@ try {
 
   # 10. role switch to campus trainee
   Eval "go(1); true" | Out-Null
-  Eval "var s = document.querySelector('#roleSelect'); s.value = 'campus-trainee'; s.dispatchEvent(new Event('change', {bubbles:true})); true" | Out-Null
+  Eval "window.confirm = function(){ return false; }; var s = document.querySelector('#roleSelect'); s.value = 'campus-trainee'; s.dispatchEvent(new Event('change', {bubbles:true})); true" | Out-Null
+  Check "cancelling role switch keeps role, scorecard and select value" (((Eval "state.roleId") -eq "hr-recruiter") -and ((Eval "state.scorecard !== null") -eq $true) -and ((Eval "document.querySelector('#roleSelect').value") -eq "hr-recruiter"))
+  Eval "window.confirm = function(){ return true; }; var s = document.querySelector('#roleSelect'); s.value = 'campus-trainee'; s.dispatchEvent(new Event('change', {bubbles:true})); true" | Out-Null
   Check "role switch loads campus JD" ((Eval "document.querySelector('#jdInput').value").Contains("Campus Trainee - Operations"))
   Eval "document.querySelector('[data-action=build-scorecard]').click(); true" | Out-Null
   Check "campus scorecard parsed" ((Eval "state.scorecard.must.join('|')") -eq "Communication|MS Excel|Data entry|Reporting")
@@ -253,6 +261,16 @@ try {
   Check "call sheet works for added resume" (((Eval "document.querySelector('#callQuestions').value.split('\n').filter(function(l){return l.trim()}).length") -eq 5) -and ((Eval "buildCallSheetText()") -match 'Candidate G'))
   $sheetDl = Eval "($dlUser)('download-sheet')"
   Check "call sheet download uses .txt filename and confirms" (($sheetDl -match '"name":"call-sheet-hr-recruiter-franchise-team-candidate-g.txt"') -and ($sheetDl -match '"href":"blob:"') -and ($sheetDl -match 'Call sheet downloaded'))
+
+  Eval "var q = document.querySelector('#callQuestions'); q.value = 'Custom Q1\nCustom Q2\nCustom Q3\nCustom Q4 salary?\nCustom Q5 join?'; q.dispatchEvent(new Event('input', {bubbles:true})); var n = document.querySelector('#callNotes'); n.value = 'Custom candidate notes retained.'; n.dispatchEvent(new Event('input', {bubbles:true})); true" | Out-Null
+  Check "custom call sheet edits stored in state" (((Eval "state.questions['$customId'].indexOf('Custom Q1') === 0") -eq $true) -and ((Eval "state.callNotes['$customId']") -eq "Custom candidate notes retained."))
+  Eval "document.querySelector('[data-action=reset-questions]').click(); true" | Out-Null
+  Check "reset draft questions restores auto questions for added resume" (((Eval "state.questions['$customId'].split('\n').filter(function(l){return l.trim()}).length") -eq 5) -and ((Eval "state.questions['$customId'].indexOf('Custom Q1') === -1") -eq $true) -and ((Eval "state.callNotes['$customId']") -eq "Custom candidate notes retained."))
+
+  Eval "go(3); var s = document.querySelector('#resumeSetSelect'); s.value = 'back-office'; s.dispatchEvent(new Event('change', {bubbles:true})); true" | Out-Null
+  Check "resume set switch keeps call-sheet questions and notes for later" (((Eval "state.callNotes['$customId']") -eq "Custom candidate notes retained.") -and ((Eval "state.questions['$customId'].split('\n').filter(function(l){return l.trim()}).length") -eq 5) -and ((Eval "state.selectedCandidate === null") -eq $true))
+  Eval "var s = document.querySelector('#resumeSetSelect'); s.value = 'hr-recruiter'; s.dispatchEvent(new Event('change', {bubbles:true})); true" | Out-Null
+  Check "switching back keeps added resume and its saved notes" (((Eval "currentCandidates().length") -eq 7) -and ((Eval "state.callNotes['$customId']") -eq "Custom candidate notes retained."))
 
   # 18. remove added resume
   Eval "go(3); document.querySelector('[data-action=remove-candidate][data-cand=$customId]').click(); true" | Out-Null

@@ -95,7 +95,7 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 - **The "AI" here is rule-based keyword matching in plain JavaScript** (`logic.js`), not an LLM. It is intentionally simple and fully inspectable so the flow can be tried offline. A real Phase 1 would replace this layer with a company-approved LLM environment/API, with the same flow, approval gate and evidence table.
 - **Sample data only.** 3 sample roles, 6 sample resumes per role. Resumes you add are your own text and are your responsibility - use sample or anonymised data only. No real candidates, clients, recruiters or company data are included.
 - **No Saarthi 360 connection.** No login, no API, no export import, no writes back. Phase 1 would start from an approved Saarthi 360 export or pasted JD; Phase 2 could sit inside Saarthi 360.
-- **Saved in this browser only.** Session state (scorecard, decisions, questions, call notes, added resumes, calculator numbers) is kept in `localStorage` on this device. Nothing is uploaded or sent to a server. It does not sync across browsers or devices, and **Reset whole demo** clears it from the app's storage key. Opening a preset demo URL (e.g. `?role=hr-recruiter&approved=1&seeded=1&stage=5`, used for screenshots) loads that preset and overwrites the saved session.
+- **Saved in this browser only.** Session state (scorecard, decisions, questions, call notes, added resumes, calculator numbers) is kept in `localStorage` on this device. Nothing is uploaded or sent to a server. It does not sync across browsers or devices. **Reset whole demo** restores the app to its default state and rewrites the saved session with those defaults. Opening a preset demo URL (e.g. `?role=hr-recruiter&approved=1&seeded=1&stage=5`, used for screenshots) loads that preset and overwrites the saved session.
 - **Not built:** auto-reject, auto-messaging candidates, sourcing, interview scheduling, BGV, offer letters, analytics dashboards.
 
 ### Deliberate guardrails
@@ -103,7 +103,8 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 - No auto-reject: every candidate card has shortlist / hold / reject buttons; the tool only shows a draft fit label.
 - Gaps are shown as "not found in resume - confirm in the call", not as proof the candidate lacks the skill.
 - The call sheet is marked "draft only - recruiter runs the call".
-- "Copy call sheet" copies to the clipboard; if the browser blocks clipboard access, it asks you to copy the text boxes manually.
+- Switching the **sample role** asks for confirmation before clearing that role's scorecard, decisions, questions and notes; added resumes are kept. Changing only the **sample resume set** does not clear call-sheet questions or notes.
+- "Copy call sheet" copies to the clipboard; if the browser blocks clipboard access, it asks you to copy the text boxes manually or use **Download .txt** for the complete sheet.
 - Added resumes are limited to 80-character names and kept local to the browser; removing one also removes its decision, questions, notes and call sheet selection. The added-resume form warns against pasting confidential candidate data.
 - Downloads come straight from the browser and are labelled as demo/planning outputs where they include the 50% example.
 
@@ -120,7 +121,7 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 | `logic.js` | Pure logic: scorecard extraction, evidence matching, flags, fit labels, question generation, time-saved calculator, decision counts, custom-resume validation, report/CSV builders. No DOM code. |
 | `app.js` | UI state, rendering for the 5 steps, event handlers, local-storage autosave/restore, URL-param presets, file downloads. |
 | `tests.html` | 134 logic checks, run in the browser. |
-| `tests/browser_interaction_test.ps1` | Optional: 68 end-to-end checks in headless Chrome/Edge via DevTools (clicks, edits, gates, add/remove resume, reload persistence, downloads, reset). Needs Windows PowerShell 5.1. |
+| `tests/browser_interaction_test.ps1` | Optional: 75 end-to-end checks in headless Chrome/Edge via DevTools (clicks, edits, scorecard draft autosave, gates, add/remove resume, call-sheet reset, reload persistence, downloads, reset). Needs Windows PowerShell 5.1. |
 | `README.md` | This file. |
 
 ### Running the optional browser test
@@ -129,9 +130,9 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\browser_interaction_test.ps1"
 ```
 
-It starts headless Chrome (or Edge) on a temporary profile, loads `index.html`, clicks through the full flow, prints `PASS`/`FAIL` lines and `RESULT passed=68 failed=0` at the end, then closes the browser and removes the temporary profile.
+It starts headless Chrome (or Edge) on a temporary profile, loads `index.html`, clicks through the full flow, prints `PASS`/`FAIL` lines and `RESULT passed=75 failed=0` at the end, then closes the browser and removes the temporary profile.
 
-Latest local run on 26 Dec 2026: `tests.html` -> `TOTAL 134 | PASS 134 | FAIL 0`; `browser_interaction_test.ps1` -> `RESULT passed=68 failed=0`.
+Latest local run on 26 Dec 2026: `tests.html` -> `TOTAL 134 | PASS 134 | FAIL 0`; `browser_interaction_test.ps1` -> `RESULT passed=75 failed=0`.
 
 ---
 
