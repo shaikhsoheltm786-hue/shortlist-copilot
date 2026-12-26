@@ -99,7 +99,7 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 - **Not built:** auto-reject, auto-messaging candidates, sourcing, interview scheduling, BGV, offer letters, analytics dashboards.
 
 ### Deliberate guardrails
-- The screen only runs **after** the recruiter approves the scorecard. Editing and re-approving resets decisions, questions and notes so old calls are never shown against a changed scorecard.
+- The screen only runs **after** the recruiter approves the scorecard. Editing and re-approving resets decisions, questions and notes so old calls are never shown against a changed scorecard; the app compares the new scorecard with the last approved one, so clearly re-approving an unchanged scorecard keeps them. Scorecard draft edits also autosave before approval.
 - No auto-reject: every candidate card has shortlist / hold / reject buttons; the tool only shows a draft fit label.
 - Gaps are shown as "not found in resume - confirm in the call", not as proof the candidate lacks the skill.
 - The call sheet is marked "draft only - recruiter runs the call".
@@ -121,7 +121,7 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 | `logic.js` | Pure logic: scorecard extraction, evidence matching, flags, fit labels, question generation, time-saved calculator, decision counts, custom-resume validation, report/CSV builders. No DOM code. |
 | `app.js` | UI state, rendering for the 5 steps, event handlers, local-storage autosave/restore, URL-param presets, file downloads. |
 | `tests.html` | 134 logic checks, run in the browser. |
-| `tests/browser_interaction_test.ps1` | Optional: 75 end-to-end checks in headless Chrome/Edge via DevTools (clicks, edits, scorecard draft autosave, gates, add/remove resume, call-sheet reset, reload persistence, downloads, reset). Needs Windows PowerShell 5.1. |
+| `tests/browser_interaction_test.ps1` | Optional: 77 end-to-end checks in headless Chrome/Edge via DevTools (clicks, edits, scorecard draft autosave, re-approve reset, gates, add/remove resume, call-sheet reset, reload persistence, downloads, reset). Needs Windows PowerShell 5.1. |
 | `README.md` | This file. |
 
 ### Running the optional browser test
@@ -130,9 +130,9 @@ Before the pilot, the team would also need to agree: what counts as "first pass 
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\browser_interaction_test.ps1"
 ```
 
-It starts headless Chrome (or Edge) on a temporary profile, loads `index.html`, clicks through the full flow, prints `PASS`/`FAIL` lines and `RESULT passed=75 failed=0` at the end, then closes the browser and removes the temporary profile.
+It starts headless Chrome (or Edge) on a temporary profile, loads `index.html`, clicks through the full flow, prints `PASS`/`FAIL` lines and `RESULT passed=77 failed=0` at the end, then closes the browser and removes the temporary profile.
 
-Latest local run on 26 Dec 2026: `tests.html` -> `TOTAL 134 | PASS 134 | FAIL 0`; `browser_interaction_test.ps1` -> `RESULT passed=75 failed=0`.
+Latest local run on 26 Dec 2026: `tests.html` -> `TOTAL 134 | PASS 134 | FAIL 0`; `browser_interaction_test.ps1` -> `RESULT passed=77 failed=0`.
 
 ---
 

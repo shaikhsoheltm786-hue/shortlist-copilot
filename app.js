@@ -22,6 +22,7 @@ var state = {
   jdText: SAMPLE_ROLES[0].jd,
   scorecard: null,
   approved: false,
+  approvedPick: null,
   decisions: {},
   questions: {},
   callNotes: {},
@@ -63,6 +64,19 @@ function ensureExtraList() {
   return state.extraCandidates[state.resumeSetId];
 }
 
+/* Signature of the scorecard fields that affect screening. Used to compare
+   a newly approved scorecard with the last approved one, not the live draft. */
+function scorecardPick(o) {
+  if (!o) return '';
+  return JSON.stringify([o.title, o.location, o.expMin, o.expMax, o.budgetLpa, o.noticeDays, o.must, o.good]);
+}
+
+function hasCallWork() {
+  return Object.keys(state.decisions).length > 0 ||
+    Object.keys(state.questions).length > 0 ||
+    Object.keys(state.callNotes).length > 0;
+}
+
 function downloadText(filename, text, mime) {
   var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
   var url = URL.createObjectURL(blob);
@@ -92,6 +106,7 @@ function loadRole(roleId) {
   state.roleId = roleId;
   state.scorecard = null;
   state.approved = false;
+  state.approvedPick = null;
   state.decisions = {};
   state.questions = {};
   state.callNotes = {};
@@ -178,6 +193,8 @@ function loadSavedState() {
     state.scorecard = null;
     state.approved = false;
   }
+  if (typeof saved.approvedPick === 'string') state.approvedPick = saved.approvedPick;
+  else state.approvedPick = (state.approved && state.scorecard) ? scorecardPick(state.scorecard) : null;
 
   state.extraCandidates = copyExtras(saved.extraCandidates);
   state.decisions = copyTextMap(saved.decisions);
@@ -224,6 +241,7 @@ function saveState() {
       jdText: state.jdText,
       scorecard: state.scorecard,
       approved: state.approved,
+      approvedPick: state.approvedPick,
       decisions: state.decisions,
       questions: state.questions,
       callNotes: state.callNotes,
@@ -264,6 +282,7 @@ function loadFromQuery() {
     if (sc.must.length) {
       state.scorecard = sc;
       state.approved = true;
+      state.approvedPick = scorecardPick(sc);
     }
   } else if (q.get('built') === '1' && state.jdText.trim()) {
     var scBuilt = buildScorecard(state.jdText);
@@ -986,6 +1005,7 @@ document.addEventListener('click', function (e) {
     }
     state.scorecard = sc;
     state.approved = false;
+    state.approvedPick = null;
     state.resumeSetId = state.roleId === 'custom' ? state.resumeSetId : state.roleId;
     state.decisions = {};
     state.questions = {};
@@ -1012,16 +1032,11 @@ document.addEventListener('click', function (e) {
       if (msg2) msg2.textContent = 'Experience max should be the same or higher than min.';
       return;
     }
-    var prev = state.scorecard;
-    var changed = false;
-    if (prev) {
-      var pick = function (o) {
-        return JSON.stringify([o.title, o.location, o.expMin, o.expMax, o.budgetLpa, o.noticeDays, o.must, o.good]);
-      };
-      changed = pick(prev) !== pick(next);
-    }
+    var nextPick = scorecardPick(next);
+    var changed = state.approvedPick !== null ? (state.approvedPick !== nextPick) : hasCallWork();
     state.scorecard = next;
     state.approved = true;
+    state.approvedPick = nextPick;
     if (changed) {
       state.decisions = {};
       state.questions = {};
@@ -1242,10 +1257,7 @@ document.addEventListener('change', function (e) {
   if (t.id === 'roleSelect') {
     var val = t.value;
     if (val === state.roleId) return;
-    var hasWork = !!state.scorecard ||
-      Object.keys(state.decisions).length > 0 ||
-      Object.keys(state.questions).length > 0 ||
-      Object.keys(state.callNotes).length > 0;
+    var hasWork = !!state.scorecard || hasCallWork();
     if (hasWork && !window.confirm("Switch sample role? This clears the current role's scorecard, decisions, call-sheet questions and notes. Added resumes are kept.")) {
       t.value = state.roleId;
       return;

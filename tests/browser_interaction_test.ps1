@@ -183,8 +183,10 @@ try {
   Eval "go(2); true" | Out-Null
   Eval "document.querySelector('[data-action=edit-scorecard]').click(); true" | Out-Null
   Check "edit scorecard shows form again" (((Eval "state.approved") -eq $false) -and (Eval "!!document.querySelector('#scMust')"))
-  Eval "document.querySelector('#scMust').value = 'Sourcing, Screening, Communication, MS Excel'; document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
-  Check "re-approving with changes resets decisions, keeps step 3" (((Eval "state.step") -eq 3) -and ((Eval "Object.keys(state.decisions).length") -eq 0))
+  Eval "document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
+  Check "re-approving an unchanged scorecard keeps decisions and notes" (((Eval "state.step") -eq 3) -and ((Eval "state.decisions.hr1") -eq "shortlist") -and ((Eval "state.callNotes.hr1") -eq "Candidate confirmed 30 days notice."))
+  Eval "go(2); document.querySelector('[data-action=edit-scorecard]').click(); var m = document.querySelector('#scMust'); m.value = 'Sourcing, Screening, Communication, MS Excel'; m.dispatchEvent(new Event('input', {bubbles:true})); document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
+  Check "re-approving typed scorecard changes resets decisions, questions and notes" (((Eval "state.step") -eq 3) -and ((Eval "Object.keys(state.decisions).length") -eq 0) -and ((Eval "Object.keys(state.questions).length") -eq 0) -and ((Eval "Object.keys(state.callNotes).length") -eq 0))
   Check "candidate fit updates after scorecard edit (hr1 strong)" ((Eval "document.querySelector('.cand .fit').textContent") -eq "Strong fit - call")
 
   # 10. role switch to campus trainee
@@ -238,6 +240,7 @@ try {
   [void](Invoke-Cdp "Page.reload" @{})
   Start-Sleep -Milliseconds 1600
   Check "reload restores scorecard, added resume and decision" (((Eval "state.step") -eq 3) -and ((Eval "state.approved") -eq $true) -and ((Eval "currentCandidates().length") -eq 7) -and ((Eval "state.decisions[state.extraCandidates['hr-recruiter'][0].id]") -eq "shortlist"))
+  Check "reload restores approved scorecard baseline" ((Eval "state.approvedPick === scorecardPick(state.scorecard)") -eq $true)
 
   # 17. exports (intercept the anchor click so the test does not write files)
   $dlUser = @'
