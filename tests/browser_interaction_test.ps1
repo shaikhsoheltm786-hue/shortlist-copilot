@@ -39,6 +39,7 @@ $passed = 0
 $failed = 0
 $script:msgId = 0
 $script:pageErrors = New-Object System.Collections.ArrayList
+$script:consoleErrors = New-Object System.Collections.ArrayList
 
 function Get-WsUrl {
   for ($i = 0; $i -lt 60; $i++) {
@@ -76,6 +77,10 @@ try {
       if ($obj.PSObject.Properties.Name -contains "method") {
         if ($obj.method -eq "Runtime.exceptionThrown") {
           [void]$script:pageErrors.Add(($obj.params | ConvertTo-Json -Depth 8 -Compress))
+        } elseif ($obj.method -eq "Runtime.consoleAPICalled" -and $obj.params.type -eq "error") {
+          [void]$script:consoleErrors.Add(($obj.params.args | ConvertTo-Json -Depth 8 -Compress))
+        } elseif ($obj.method -eq "Log.entryAdded" -and $obj.params.entry.level -eq "error") {
+          [void]$script:consoleErrors.Add(($obj.params.entry | ConvertTo-Json -Depth 8 -Compress))
         }
         continue
       }
@@ -85,6 +90,7 @@ try {
 
   [void](Invoke-Cdp "Page.enable" @{})
   [void](Invoke-Cdp "Runtime.enable" @{})
+  [void](Invoke-Cdp "Log.enable" @{})
   [void](Invoke-Cdp "Page.navigate" @{ url = $Url })
   Start-Sleep -Milliseconds 1500
 
@@ -107,6 +113,9 @@ try {
   Check "step 1 heading renders" ((Eval "document.querySelector('#app h2') && document.querySelector('#app h2').textContent") -eq "Start with the requirement")
   Check "five tabs render" ((Eval "document.querySelectorAll('#tabs .tab').length") -eq 5)
   Check "sample role dropdown has 3 samples + custom" ((Eval "document.querySelectorAll('#roleSelect option').length") -eq 4)
+  Check "app header names Tech/AI Idea Challenge" ((Eval "document.querySelector('.brand .sub').textContent") -match 'Tech/AI Idea Challenge')
+  Check "Use example format button is present" ((Eval "!!document.querySelector('[data-action=use-example-jd]')") -eq $true)
+  Check "JD format hint is present" (((Eval "document.querySelector('#app .hint').textContent") -match 'Must-have:') -and ((Eval "document.querySelector('#app .hint').textContent") -match 'Natural-language JDs also work'))
 
   # 2. build scorecard via click
   Eval "document.querySelector('[data-action=build-scorecard]').click(); true" | Out-Null
@@ -123,6 +132,8 @@ try {
   Check "approve moves to step 3" ((Eval "state.step") -eq 3)
   Check "scorecard saved as approved with edits" ((Eval "state.approved && state.scorecard.must.join('|')") -eq "Sourcing|Screening|MS Excel")
   Check "screen shows 6 candidates" ((Eval "document.querySelectorAll('.cand').length") -eq 6)
+  Check "gap fit label says probe on call, not likely no" ((Eval "document.querySelector('#cand-hr4 .fit').textContent") -eq "Gap - probe on call")
+  Check "step 3 shows the 6-sample vs 30-calculator note" ((Eval "document.querySelector('#sampleCountNote').textContent") -eq "Demo has 6 sample resumes per role; calculator default 30 is editable.")
 
   # 4. decision toggling
   Eval "document.querySelector('[data-cand=hr1][data-decision=shortlist]').click(); true" | Out-Null
@@ -159,6 +170,8 @@ try {
   # 8. decisions + effort calculator
   Eval "go(5); true" | Out-Null
   Check "step 5 renders decision table" (((Eval "state.step") -eq 5) -and ((Eval "document.querySelectorAll('.dec-table tbody tr').length") -eq 6))
+  Check "step 5 calculator shows the 6-sample vs 30-calculator note" ((Eval "document.querySelector('#sampleCountNoteCalc').textContent") -eq "Demo has 6 sample resumes per role; calculator default 30 is editable.")
+  Check "Week 2 plan says no Saarthi 360 API needed" (((Eval "document.querySelector('#app').textContent") -match 'No Saarthi 360 API needed in Week 2') -and ((Eval "document.querySelector('#app').textContent") -match 'LLM runs in an approved environment'))
   Check "impact default shows 2 h 45 min" ((Eval "document.querySelector('#impManual').textContent") -eq "2 h 45 min")
   Check "impact default shows 1 h 20 min" ((Eval "document.querySelector('#impTool').textContent") -eq "1 h 20 min")
   Check "impact default shows 1 h 25 min saved" ((Eval "document.querySelector('#impSaved').textContent") -eq "1 h 25 min")
@@ -284,9 +297,63 @@ try {
   Eval "state.extraCandidates['hr-recruiter'] = [{id:'custom-tmp',name:'Tmp',exp:1,location:'Pune',noticeDays:0,expectedLpa:2,summary:'Sourced candidates and screened resumes with strong communication and MS Excel.',custom:true}]; saveState(); document.querySelectorAll('#tabs .tab')[4].click(); document.querySelector('[data-action=reset-demo]').click(); true" | Out-Null
   Check "reset whole demo clears added resumes and saved state" (((Eval "Object.keys(state.extraCandidates).length") -eq 0) -and ((Eval "JSON.parse(localStorage.getItem('shortlistCopilot.v2')).extraCandidates && Object.keys(JSON.parse(localStorage.getItem('shortlistCopilot.v2')).extraCandidates).length") -eq 0) -and ((Eval "state.step") -eq 1))
 
-  # 20. uncaught page errors during the whole run
+  # 20. add a resume: bulleted, messy and HTML-like styles (plain paragraph was checked above)
+  Eval "go(1); document.querySelector('[data-action=build-scorecard]').click(); document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
+  Check "clean HR role is ready for added-resume style checks" (((Eval "state.step") -eq 3) -and ((Eval "document.querySelectorAll('.cand').length") -eq 6))
+
+  Eval "document.querySelector('[data-action=toggle-add-resume]').click(); var setv = function(id, v) { var el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); }; setv('#newCandName', 'Bullet Style'); setv('#newCandExp', '1'); setv('#newCandLocation', 'Pune'); setv('#newCandNotice', '60'); setv('#newCandExpected', '4.8'); setv('#newCandSummary', '- Sourced profiles on Naukri for sales roles\n- Screened 30 resumes a day and ran phone screens\n- Strong written communication with clients\n- Maintained trackers in MS Excel\n- Notice period: 60 days\n- Expected salary: 4.8 LPA'); document.querySelector('[data-action=save-custom-resume]').click(); true" | Out-Null
+  Check "bulleted added resume is screened as seventh card" ((Eval "document.querySelectorAll('.cand').length") -eq 7)
+  Check "bulleted resume shows exact proof quote" ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][0].id).textContent").Contains("Sourced profiles on Naukri for sales roles"))
+  Check "bulleted resume shows 3 TO CONFIRM flags" (((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][0].id).querySelectorAll('.flag').length") -eq 3) -and ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][0].id).textContent") -match 'To confirm') -and ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][0].id).textContent") -match 'Notice: 60 days'))
+  Check "bulleted resume gap label uses probe on call" ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][0].id + ' .fit').textContent") -eq "Gap - probe on call")
+
+  Eval "document.querySelector('[data-action=toggle-add-resume]').click(); var setv = function(id, v) { var el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); }; setv('#newCandName', 'Messy Style'); setv('#newCandExp', '2'); setv('#newCandLocation', 'Mumbai'); setv('#newCandNotice', '45'); setv('#newCandExpected', '4.5'); setv('#newCandSummary', '2 yrs hr exec mumbai... sourced candidates thru naukri!! screened resumes daily; ms excel tracker; notice 45 days; expected 4.5 lpa ... call me'); document.querySelector('[data-action=save-custom-resume]').click(); true" | Out-Null
+  Check "messy added resume is screened as eighth card" ((Eval "document.querySelectorAll('.cand').length") -eq 8)
+  Check "messy resume shows exact proof quote" ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][1].id).textContent").Contains("sourced candidates thru naukri!!"))
+  Check "messy resume shows 2 TO CONFIRM flags and Worth a call" (((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][1].id).querySelectorAll('.flag').length") -eq 2) -and ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][1].id + ' .fit').textContent") -eq "Worth a call"))
+
+  Eval "document.querySelector('[data-action=toggle-add-resume]').click(); var setv = function(id, v) { var el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); }; setv('#newCandName', '<img src=x onerror=window.__xss=1>'); setv('#newCandExp', '1'); setv('#newCandLocation', 'Mumbai'); setv('#newCandNotice', '30'); setv('#newCandExpected', '3'); setv('#newCandSummary', '<b>Sourced</b> candidates via <script>window.__xss=2</script> Naukri; screened resumes with strong communication and MS Excel.'); document.querySelector('[data-action=save-custom-resume]').click(); true" | Out-Null
+  Check "HTML-like added resume is screened as ninth card" ((Eval "document.querySelectorAll('.cand').length") -eq 9)
+  Check "HTML in added resume stays escaped text, not markup" (((Eval "var c = document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][2].id); c.querySelector('img') === null && c.querySelector('script') === null && c.innerHTML.indexOf('&lt;script&gt;') !== -1 && c.innerHTML.indexOf('&lt;b&gt;') !== -1 && c.textContent.indexOf('<img src=x onerror=window.__xss=1>') !== -1") -eq $true) -and ((Eval "typeof window.__xss") -eq "undefined") -and ((Eval "document.querySelector('#cand-' + state.extraCandidates['hr-recruiter'][2].id).textContent").Contains("<script>window.__xss=2</script>")))
+  Eval "document.querySelectorAll('#tabs .tab')[4].click(); document.querySelector('[data-action=reset-demo]').click(); true" | Out-Null
+  Check "reset after added-resume style checks returns to clean step 1" (((Eval "state.step") -eq 1) -and ((Eval "Object.keys(state.extraCandidates).length") -eq 0))
+
+  # 21. Use example format button
+  Eval "document.querySelector('[data-action=use-example-jd]').click(); true" | Out-Null
+  Check "Use example format switches to custom and inserts the known-good JD" (((Eval "state.roleId") -eq "custom") -and ((Eval "state.jdText").Contains("Role: Sales Executive")) -and ((Eval "document.querySelector('#roleSelect').value") -eq "custom") -and ((Eval "document.querySelector('#jdInput').value").Contains("Must-have: communication, MS Excel, CRM, Zoho")))
+  Eval "document.querySelector('[data-action=build-scorecard]').click(); true" | Out-Null
+  Check "example-format JD reaches scorecard step" ((Eval "state.step") -eq 2)
+  Check "example-format scorecard fields parsed" (((Eval "state.scorecard.title + ' / ' + state.scorecard.location + ' / ' + state.scorecard.expMin + '-' + state.scorecard.expMax + ' / ' + state.scorecard.budgetLpa + ' / ' + state.scorecard.noticeDays") -eq "Sales Executive / Mumbai / 1-4 / 5 / 30") -and ((Eval "state.scorecard.must.join('|')") -eq "Communication|MS Excel|CRM|Zoho") -and ((Eval "state.scorecard.good.join('|')") -eq "Lead generation|Cold calling|Negotiation"))
+
+  # 22. natural-language Sales JD through the UI
+  Eval "go(1); true" | Out-Null
+  Eval 'var t = document.querySelector("#jdInput"); t.value = "We are hiring a Sales Executive for our Mumbai office. Requirements: - 1 to 4 years of experience - Good communication skills - MS Excel and CRM tools like Zoho - Salary budget 5 LPA, notice period 30 days"; t.dispatchEvent(new Event("input", {bubbles:true})); document.querySelector("[data-action=build-scorecard]").click(); true' | Out-Null
+  Check "natural Sales JD through UI reaches scorecard step" ((Eval "state.step") -eq 2)
+  Check "natural Sales JD UI parsed title, location, experience, budget, notice" (((Eval "state.scorecard.title + ' / ' + state.scorecard.location + ' / ' + state.scorecard.expMin + '-' + state.scorecard.expMax + ' / ' + state.scorecard.budgetLpa + ' / ' + state.scorecard.noticeDays") -eq "Sales Executive / Mumbai / 1-4 / 5 / 30"))
+  Check "natural Sales JD UI picked only mentioned skills" (((Eval "state.scorecard.must.join('|')") -eq "Communication|MS Excel|CRM|Zoho") -and ((Eval "state.scorecard.good.length") -eq 0))
+  Check "natural Sales scorecard form shows parsed fields" (((Eval "document.querySelector('#scTitle').value") -eq "Sales Executive") -and ((Eval "document.querySelector('#scLocation').value") -eq "Mumbai") -and ((Eval "document.querySelector('#scMust').value") -eq "Communication, MS Excel, CRM, Zoho"))
+  Eval "document.querySelectorAll('#tabs .tab')[4].click(); document.querySelector('[data-action=reset-demo]').click(); true" | Out-Null
+  Check "reset after UI parser checks returns to clean step 1" ((Eval "state.step") -eq 1)
+
+  # 23. mobile 390px: no horizontal overflow on all five steps
+  [void](Invoke-Cdp "Emulation.setDeviceMetricsOverride" @{ width = 390; height = 844; deviceScaleFactor = 1; mobile = $true })
+  Start-Sleep -Milliseconds 300
+  Check "390px mobile viewport is active" ((Eval "window.innerWidth") -eq 390)
+  Check "390px mobile: step 1 has no horizontal overflow" (((Eval "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)") -le ((Eval "window.innerWidth") + 1)))
+  Eval "document.querySelector('[data-action=build-scorecard]').click(); true" | Out-Null
+  Check "390px mobile: step 2 has no horizontal overflow" (((Eval "state.step") -eq 2) -and ((Eval "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)") -le ((Eval "window.innerWidth") + 1)))
+  Eval "document.querySelector('[data-action=approve-scorecard]').click(); true" | Out-Null
+  Check "390px mobile: step 3 has no horizontal overflow" (((Eval "state.step") -eq 3) -and ((Eval "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)") -le ((Eval "window.innerWidth") + 1)))
+  Eval "go(4); true" | Out-Null
+  Check "390px mobile: step 4 has no horizontal overflow" (((Eval "state.step") -eq 4) -and ((Eval "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)") -le ((Eval "window.innerWidth") + 1)))
+  Eval "go(5); true" | Out-Null
+  Check "390px mobile: step 5 has no horizontal overflow" (((Eval "state.step") -eq 5) -and ((Eval "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)") -le ((Eval "window.innerWidth") + 1)))
+
+  # 24. uncaught page errors and console errors during the whole run
   Check "no uncaught page exceptions" ($script:pageErrors.Count -eq 0)
   if ($script:pageErrors.Count -gt 0) { Write-Output ("PAGE ERROR: " + $script:pageErrors[0]) }
+  Check "no console errors" ($script:consoleErrors.Count -eq 0)
+  if ($script:consoleErrors.Count -gt 0) { Write-Output ("CONSOLE ERROR: " + $script:consoleErrors[0]) }
 
   Write-Output ("RESULT passed=$passed failed=$failed")
   try { $ws.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "done", $ct).Wait(2000) | Out-Null } catch { }
