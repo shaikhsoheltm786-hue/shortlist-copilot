@@ -35,9 +35,7 @@ var state = {
 var TAB_LABELS = ['Requirement', 'Scorecard', 'Resume screen', 'Call sheet', 'Decisions & 50%'];
 
 function esc(v) {
-  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (ch) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
-  });
+  return escapeHtml(v);
 }
 
 function byId(id) { return document.getElementById(id); }
@@ -386,9 +384,10 @@ function renderStep1() {
         '<select id="roleSelect" class="input">' + roleOptions + '</select>' +
         '<label class="lbl" for="jdInput">Job description / requirement</label>' +
         '<textarea id="jdInput" class="input textarea" rows="16" placeholder="Paste the JD here...">' + esc(state.jdText) + '</textarea>' +
-        '<p class="hint">Reads simple lines like <b>Must-have:</b>, <b>Good-to-have:</b>, <b>Experience: 0-3 years</b>, <b>Budget: up to Rs 4.2 LPA</b> and <b>Notice period: 30 days</b>.</p>' +
+        '<p class="hint">Reads simple lines like <b>Must-have:</b>, <b>Good-to-have:</b>, <b>Experience: 0-3 years</b>, <b>Budget: up to Rs 4.2 LPA</b> and <b>Notice period: 30 days</b>. Natural-language JDs also work: the title, location, experience, budget and notice period are read from sentences and bullets; without a Must-have list, only skills actually mentioned in the JD are picked.</p>' +
         '<div class="row">' +
           '<button class="btn primary" data-action="build-scorecard">Build my scorecard &rarr;</button>' +
+          '<button class="btn ghost" data-action="use-example-jd" type="button">Use example format</button>' +
           '<span id="step1Msg" class="inline-msg err"></span>' +
         '</div>' +
       '</div>' +
@@ -648,6 +647,7 @@ function renderStep3() {
       '<div class="note-sticky ok-sticky">no auto-reject<br>no auto-message</div>' +
     '</section>' +
     '<div class="card toolbar">' +
+      '<p class="hint demo-note" id="sampleCountNote">Demo has 6 sample resumes per role; calculator default 30 is editable.</p>' +
       '<div class="toolbar-row">' +
         '<label class="lbl inline" for="resumeSetSelect">Sample resume set</label>' +
         '<select id="resumeSetSelect" class="input auto">' + resumeSetOptions(state.resumeSetId) + '</select>' +
@@ -860,6 +860,7 @@ function impactRows() {
       '</tr>';
   };
   return '' +
+    '<p class="hint demo-note" id="sampleCountNoteCalc">Demo has 6 sample resumes per role; calculator default 30 is editable.</p>' +
     '<div class="impact-top">' +
       '<label class="lbl inline" for="impResumes">Resumes per role</label>' +
       '<input class="input num" id="impResumes" type="number" min="0" step="1" data-impact="resumes" value="' + esc(imp.resumes) + '">' +
@@ -986,6 +987,15 @@ document.addEventListener('click', function (e) {
 
   if (action === 'go') {
     go(parseInt(btn.getAttribute('data-step'), 10));
+    return;
+  }
+
+  if (action === 'use-example-jd') {
+    state.roleId = 'custom';
+    state.customJd = EXAMPLE_JD_TEXT;
+    state.jdText = EXAMPLE_JD_TEXT;
+    render(true);
+    toast('Example JD inserted - click Build my scorecard.');
     return;
   }
 

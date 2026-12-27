@@ -6,41 +6,49 @@ function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function matchesPhrase(text, phrase) {
-  if (!text || !phrase) return false;
-  var p = String(phrase).toLowerCase().trim();
-  if (!p) return false;
+function escapeHtml(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (ch) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+  });
+}
+
+function phraseRegex(phrase) {
+  var p = String(phrase || '').toLowerCase().trim();
+  if (!p) return null;
   var stem = p.charAt(p.length - 1) === '*';
   if (stem) p = p.slice(0, -1);
+  if (!p) return null;
   var first = p.charAt(0);
   var last = p.charAt(p.length - 1);
   var src = (/\w/.test(first) ? '\\b' : '') + escapeRegExp(p);
   if (!stem && /\w/.test(last)) src += '\\b';
-  try {
-    return new RegExp(src, 'i').test(text);
-  } catch (e) {
+  try { return new RegExp(src, 'i'); } catch (e) { return null; }
+}
+
+function findPhraseIndex(text, phrase) {
+  if (!text || !phrase) return -1;
+  var re = phraseRegex(phrase);
+  if (!re) return -1;
+  var m = re.exec(String(text));
+  return m ? m.index : -1;
+}
+
+function matchesPhrase(text, phrase) {
+  if (!text || !phrase) return false;
+  var p = String(phrase).toLowerCase().trim();
+  if (!p) return false;
+  var re = phraseRegex(p);
+  if (!re) {
+    p = p.replace(/\*$/, '');
     return String(text).toLowerCase().indexOf(p) !== -1;
   }
+  return re.test(String(text));
 }
 
-function normSkill(raw) {
-  var k = String(raw || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!k) return '';
-  if (SKILL_ALIASES[k]) return SKILL_ALIASES[k];
-  return k.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-}
-
-function parseSkills(text) {
-  var seen = {};
-  var out = [];
-  String(text || '').split(/[,;\n]/).forEach(function (part) {
-    var s = normSkill(part);
-    if (s && !seen[s.toLowerCase()]) {
-      seen[s.toLowerCase()] = true;
-      out.push(s);
-    }
-  });
-  return out;
+function skillDisplay(key) {
+  var k = String(key || '').toLowerCase();
+  if (typeof SKILL_LABELS !== 'undefined' && SKILL_LABELS[k]) return SKILL_LABELS[k];
+  return String(key || '').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 }
 
 function getPatterns(skill) {
@@ -48,8 +56,276 @@ function getPatterns(skill) {
   return SKILL_PATTERNS[key] || [key];
 }
 
+/* Find skill keys whose phrases actually occur in a piece of text. Earliest mention first.
+   Generic "sales" is dropped when the same words are part of a more specific phrase
+   (e.g. "field sales" -> Field sales, not Sales + Field sales). */
+function detectMentionedSkills(text) {
+  if (!text) return [];
+  var matches = [];
+  Object.keys(SKILL_PATTERNS).forEach(function (key) {
+    var pats = getPatterns(key);
+    var best = null;
+    for (var i = 0; i < pats.length; i++) {
+      var idx = findPhraseIndex(text, pats[i]);
+      if (idx !== -1) {
+        var len = String(pats[i]).replace(/\*$/, '').length;
+        if (!best || idx < best.index || (idx === best.index && len > best.length)) {
+          best = { key: key, index: idx, length: len };
+        }
+      }
+    }
+    if (best) matches.push(best);
+  });
+  matches.sort(function (a, b) {
+    if (a.index !== b.index) return a.index - b.index;
+    if (b.length !== a.length) return b.length - a.length;
+    return a.key < b.key ? -1 : (a.key > b.key ? 1 : 0);
+  });
+  var out = [];
+  matches.forEach(function (m) {
+    if (m.key === 'sales') {
+      var insideSpecific = matches.some(function (o) {
+        return o.key !== 'sales' && o.index <= m.index && (o.index + o.length) >= (m.index + m.length);
+      });
+      if (insideSpecific) return;
+    }
+    if (out.indexOf(m.key) === -1) out.push(m.key);
+  });
+  return out;
+}
+
+function stripListPrefix(line) {
+  return String(line || '').replace(/^\s*(?:[-*•●▪◦–—]+|\d+[.)])\s+/, '').trim();
+}
+
+function cleanUnknownSkill(raw) {
+  var s = stripListPrefix(raw).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(?:strong|good|excellent|great|basic|working|hands-on|proven|solid|effective|sound)\s+/i, '');
+  s = s.replace(/^(?:knowledge|proficiency|proficient|experience|exposure|familiarity|ability|command|understanding)\s+(?:in|of|with|to)?\s*/i, '');
+  s = s.replace(/^(?:tools?|software|platforms?)\s+(?:like|such as)\s+/i, '');
+  s = s.replace(/\s+(?:skills?|knowledge|experience)$/i, '');
+  s = s.replace(/[.;,:]+$/g, '').trim();
+  return s;
+}
+
+function splitSkillItems(raw) {
+  var items = [];
+  String(raw || '').replace(/\r?\n/g, '\n').split(/\n|[,;|]/).forEach(function (part) {
+    var piece = stripListPrefix(part);
+    if (!piece) return;
+    piece.split(/\s+(?:and|&)\s+/i).forEach(function (sub) {
+      var s = stripListPrefix(sub);
+      if (s) items.push(s);
+    });
+  });
+  return items;
+}
+
+/* Parse an explicit list such as "Must-have: communication, MS Excel, CRM tools like Zoho".
+   Bullets, numbers, commas, semicolons, newlines and "and" are accepted. Known skills map to
+   their canonical names; unknown items are kept as written (trimmed, title-cased). */
+function parseSkills(text) {
+  var seen = {};
+  var out = [];
+  splitSkillItems(text).forEach(function (item) {
+    var keys = detectMentionedSkills(item);
+    if (keys.length) {
+      keys.forEach(function (key) {
+        var display = skillDisplay(key);
+        if (!seen[display.toLowerCase()]) {
+          seen[display.toLowerCase()] = true;
+          out.push(display);
+        }
+      });
+    } else {
+      var s = cleanUnknownSkill(item).replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      if (s && !seen[s.toLowerCase()]) {
+        seen[s.toLowerCase()] = true;
+        out.push(s);
+      }
+    }
+  });
+  return out;
+}
+
+function parseJdSections(text) {
+  var res = { mustRaw: [], goodRaw: [], otherLines: [], mustFound: false, goodFound: false };
+  var mode = null;
+  String(text || '').split(/\r?\n/).forEach(function (rawLine) {
+    var raw = rawLine.trim();
+    if (!raw) { mode = null; return; }
+    var isBullet = /^\s*(?:[-*•●▪◦–—]+|\d+[.)])\s+/.test(raw);
+    var cleaned = stripListPrefix(raw).replace(/\*\*|__/g, '').trim();
+    var mm = cleaned.match(/^must[\s-]*have(?:s)?(?:\s+(?:skills?|requirements?))?\s*(?::|\-|–|—)?\s*(.*)$/i);
+    if (mm) {
+      res.mustFound = true;
+      mode = 'must';
+      if (mm[1].trim()) res.mustRaw.push(mm[1].trim());
+      return;
+    }
+    var gm = cleaned.match(/^good[\s-]*to[\s-]*have(?:s)?(?:\s+(?:skills?|requirements?))?\s*(?::|\-|–|—)?\s*(.*)$/i);
+    if (gm) {
+      res.goodFound = true;
+      mode = 'good';
+      if (gm[1].trim()) res.goodRaw.push(gm[1].trim());
+      return;
+    }
+    if (mode && !isBullet && isOtherJdHeading(cleaned)) {
+      mode = null;
+      res.otherLines.push(raw);
+      return;
+    }
+    if (mode === 'must') { res.mustRaw.push(cleaned); return; }
+    if (mode === 'good') { res.goodRaw.push(cleaned); return; }
+    res.otherLines.push(raw);
+  });
+  return res;
+}
+
+function isOtherJdHeading(line) {
+  var t = String(line || '').replace(/\*\*|__/g, '').trim();
+  if (!t) return false;
+  var endsColon = /[:：]\s*$/.test(t);
+  var base = t.replace(/[:：]\s*$/, '').trim();
+  var known = /^(?:key\s+)?(?:responsibilities|duties|requirements|qualifications|what\s+you(?:'|’| wi)?ll\s+do|what\s+we(?:'|’)?re\s+looking\s+for|about(?:\s+the\s+role|\s+us)?|role\s+overview|job\s+description|job\s+summary|benefits|perks|why\s+join(?:\s+us)?|how\s+to\s+apply|location|experience|salary|budget|ctc|compensation|notice(?:\s+period)?)$/i;
+  return known.test(base) || (endsColon && base.length <= 60);
+}
+
+function cleanTitleText(raw) {
+  var t = String(raw || '').replace(/\r?\n/g, ' ').replace(/[*_`]/g, '');
+  t = t.replace(/\s*\|.*$/, ' ');
+  t = t.replace(/\.\s+.*$/, ' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  t = t.replace(/^[\s\-–—:;,]+/, '');
+  t = t.replace(/^(?:a|an|the)\s+/i, '');
+  t = t.replace(/\s+(?:for|at|in|with|who|that|having)\s+.*$/i, ' ');
+  t = t.replace(/[.;,:]+$/g, '').trim();
+  t = t.replace(/[\s\-–—,;:]+$/g, '').trim();
+  if (t.length > 60) t = t.slice(0, 60).replace(/[\s\-–—,;:]+$/g, '').trim();
+  return t;
+}
+
+function extractTitle(text, lines) {
+  var t = '';
+  var m = text.match(/(?:^|\n)\s*(?:[-*•●▪◦]\s*)?(?:\*\*|__)?\s*(?:role|position|job\s*title|designation|post|title)\s*(?:\*\*|__)?\s*[:\-–—]\s*([^\n]+)/i);
+  if (m) t = m[1];
+  if (!t) {
+    m = text.match(/\b(?:we\s+are|we're|we\s+’re|currently)?\s*(?:hiring|looking\s+for|seeking|recruiting)\s+(?:for\s+)?(?:the\s+)?(?:position\s+of\s+|role\s+of\s+)?(?:(?:an|a|the)\b\s*)?([^\n.;!?]+)/i);
+    if (m) t = m[1];
+  }
+  if (!t) {
+    m = text.match(/(?:^|\n)\s*(?:[-*•●▪◦]\s*)?(?:hiring|opening|vacancy)\s*[:\-–—]\s*([^\n]+)/i);
+    if (m) t = m[1];
+  }
+  if (!t) t = lines[0] || '';
+  if (/^[-=*_]{3,}$/.test(t.trim())) t = '';
+  return cleanTitleText(t) || 'Untitled role';
+}
+
+function findCityInText(text) {
+  if (!text) return null;
+  var best = null;
+  (typeof INDIAN_CITIES !== 'undefined' ? INDIAN_CITIES : []).forEach(function (city) {
+    city.aliases.forEach(function (alias) {
+      var idx = findPhraseIndex(text, alias);
+      if (idx !== -1) {
+        if (!best || idx < best.index || (idx === best.index && alias.length > best.matched.length)) {
+          best = { name: city.name, index: idx, matched: alias };
+        }
+      }
+    });
+  });
+  return best;
+}
+
+function cleanLocationText(raw) {
+  var s = String(raw || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[\s\-–—:;,]+/, '');
+  s = s.replace(/[.;]+$/g, '').trim();
+  s = s.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s+(?:office|location)$/i, '').trim();
+  if (s.length > 60) s = s.slice(0, 60).trim();
+  return s;
+}
+
+function extractLocation(text, title) {
+  var explicitRe = /(?:^|\n)\s*(?:[-*•●▪◦]\s*)?(?:\*\*|__)?\s*(?:job\s+|work\s+|base\s+)?(?:location|city|based\s+in|office\s+(?:location|in|at))(?:\*\*|__)?\s*(?::|\-|–|—)\s*([^\n]+)/i;
+  var m = text.match(explicitRe);
+  if (m) {
+    var captured = m[1];
+    var city = findCityInText(captured);
+    if (city) return city.name;
+    var cleaned = cleanLocationText(captured.split('|')[0].split(';')[0]);
+    if (cleaned) return cleaned;
+  }
+  var phraseRe = /\b(?:based|located|office|operating|headquartered|branch)\s+(?:is\s+)?(?:in|at)\s+([^\n.,;]+)/i;
+  m = text.match(phraseRe);
+  if (m) {
+    var city2 = findCityInText(m[1]);
+    if (city2) return city2.name;
+  }
+  if (title) {
+    var cityT = findCityInText(title);
+    if (cityT) return cityT.name;
+  }
+  var cityAny = findCityInText(text);
+  return cityAny ? cityAny.name : '';
+}
+
+function parseExperience(text) {
+  var m = text.match(/\b(?:between\s+)?(\d+(?:\.\d+)?)\s*(?:-|–|—|\bto\b|\band\b)\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b/i);
+  if (m) {
+    var a = parseFloat(m[1]), b = parseFloat(m[2]);
+    if (!isNaN(a) && !isNaN(b) && b >= a) return { min: a, max: b };
+  }
+  m = text.match(/\b(?:minimum|min\.?|at\s+least|from|over|more\s+than)\s*(?:of\s+)?(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b/i);
+  if (m) { var n1 = parseFloat(m[1]); return { min: n1, max: n1 + 2 }; }
+  m = text.match(/(\d+(?:\.\d+)?)\s*\+\s*(?:years?|yrs?)\b/i);
+  if (m) { var n2 = parseFloat(m[1]); return { min: n2, max: n2 + 2 }; }
+  m = text.match(/\b(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+|work\s+|professional\s+|total\s+)?experience\b/i);
+  if (m) { var n3 = parseFloat(m[1]); return { min: n3, max: n3 + 2 }; }
+  if (/\bfreshers?\b|\bfresh\s+(?:graduate|passout|pass-out)\b/i.test(text)) return { min: 0, max: 1 };
+  return { min: 0, max: 5 };
+}
+
+function parseBudgetLpa(text) {
+  var m;
+  var toNum = function (s) { var n = parseFloat(String(s || '').replace(/,/g, '')); return isNaN(n) ? null : n; };
+  m = text.match(/(?:salary\s+)?(?:budget|ctc|compensation|pay\s+package|package|salary(?:\s+(?:range|budget))?)\s*(?:is|of|:|\-|–|—|=)?\s*(?:up\s*to|around|approx\.?|max(?:imum)?|within)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d+)?)\s*(?:lpa|lakhs?|lacs?|lakh)?\b/i);
+  if (m) { var v1 = toNum(m[1]); if (v1 !== null) return v1; }
+  m = text.match(/(?:up\s*to|max(?:imum)?|within|around)\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d+)?)\s*(?:lpa|lakhs?|lacs?|lakh)\b/i);
+  if (m) { var v2 = toNum(m[1]); if (v2 !== null) return v2; }
+  m = text.match(/₹\s*([\d,]+(?:\.\d+)?)\s*(lpa|lakhs?|lacs?|lakh)?\b/i);
+  if (m) { var v3 = toNum(m[1]); if (v3 !== null) return v3; }
+  m = text.match(/(?:rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(?:lpa|lakhs?|lacs?|lakh)\b/i);
+  if (m) { var v4 = toNum(m[1]); if (v4 !== null) return v4; }
+  m = text.match(/([\d,]+(?:\.\d+)?)\s*(?:lpa|lakhs?|lacs?|lakh)\b/i);
+  if (m) { var v5 = toNum(m[1]); if (v5 !== null) return v5; }
+  return null;
+}
+
+function parseNoticeDays(text) {
+  var m = text.match(/notice(?:\s*period)?\s*(?:is|of|:|\-|–|—|=)?\s*(?:within\s+|max(?:imum)?\s+|up\s*to\s+)?(\d+)\s*days?\b/i);
+  if (m) return parseInt(m[1], 10);
+  m = text.match(/(\d+)\s*[- ]?days?\s*(?:or\s+(?:less|fewer)\s*)?notice/i);
+  if (m) return parseInt(m[1], 10);
+  var monthWords = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var toMonths = function (s) {
+    var k = String(s || '').toLowerCase();
+    return monthWords[k] ? monthWords[k] * 30 : (parseInt(k, 10) || 0) * 30;
+  };
+  m = text.match(/\bnotice(?:\s*period)?\s*(?:is|of|:|\-|–|—|=)?\s*(?:within\s+|max(?:imum)?\s+|up\s*to\s+)?(one|two|three|four|five|six|\d+)\s*months?\b/i);
+  if (m) return toMonths(m[1]);
+  m = text.match(/\b(one|two|three|four|five|six|\d+)\s*months?\s*notice\b/i);
+  if (m) return toMonths(m[1]);
+  if (/\bnotice(?:\s*period)?\s*(?:is|of|:|\-|–|—|=)?\s*immediate\b/i.test(text)) return 0;
+  if (/\bimmediate\s+(?:joiner|joining|availability)\b|\bavailable\s+immediately\b|\bcan\s+join\s+immediately\b|\bjoining\s+immediately\b/i.test(text)) return 0;
+  return null;
+}
+
 function splitSentences(text) {
-  return String(text || '')
+  var normalised = String(text || '').replace(/\r?\n/g, '\n').split('\n').map(stripListPrefix).join('\n');
+  return normalised
     .replace(/([.!?])\s+/g, '$1\n')
     .split('\n')
     .map(function (s) { return s.trim(); })
@@ -69,78 +345,34 @@ function findEvidence(summary, skill) {
   return { matched: false, evidence: null, pattern: null };
 }
 
-/* Turn a pasted JD into a first-draft scorecard. The recruiter edits it in step 2. */
+/* Turn a pasted JD into a first-draft scorecard. The recruiter edits it in step 2.
+   Supports both the simple "Label: value" format and natural-language JDs. */
 function buildScorecard(jdText) {
   var text = String(jdText || '');
   var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+  var sections = parseJdSections(text);
 
-  var title = '';
-  var m = text.match(/role\s*[:\-]\s*([^\n]+)/i);
-  if (m) title = m[1].trim();
-  if (!title) title = lines[0] || 'Untitled role';
-
-  var location = '';
-  m = text.match(/location\s*[:\-]\s*([^\n]+)/i);
-  if (m) location = m[1].trim().replace(/\.$/, '');
-
-  var expMin = 0;
-  var expMax = 5;
-  m = text.match(/(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)/i);
-  if (m) {
-    expMin = parseFloat(m[1]);
-    expMax = parseFloat(m[2]);
-  } else {
-    m = text.match(/(\d+)\s*\+?\s*(?:years?|yrs?)/i);
-    if (m) {
-      expMin = parseFloat(m[1]);
-      expMax = expMin + 2;
-    }
-  }
-
-  var budget = null;
-  m = text.match(/(?:up\s*to|budget|salary|ctc)[^0-9\n]{0,30}(?:rs\.?|inr)?\s*([\d.]+)\s*(?:lpa|lakhs?|lac)/i);
-  if (!m) m = text.match(/(?:rs\.?|inr)?\s*([\d.]+)\s*(?:lpa|lakhs?|lac)/i);
-  if (m) budget = parseFloat(m[1]);
-
-  var notice = null;
-  m = text.match(/notice[^0-9\n]{0,25}(\d+)\s*days?/i);
-  if (m) notice = parseInt(m[1], 10);
-  else if (/immediate\s+join|immediate\s+joining|immediately/i.test(text)) notice = 0;
+  var title = extractTitle(text, lines);
+  var location = extractLocation(text, title);
+  var exp = parseExperience(text);
+  var budget = parseBudgetLpa(text);
+  var notice = parseNoticeDays(text);
 
   var must = [];
   var good = [];
-  m = text.match(/must[-\s]?have\s*[:\-]\s*([^\n]+)/i);
-  if (m) must = parseSkills(m[1]);
-  m = text.match(/good[-\s]?to[-\s]?have\s*[:\-]\s*([^\n]+)/i);
-  if (m) good = parseSkills(m[1]);
+  if (sections.mustFound) must = parseSkills(sections.mustRaw.join('\n'));
+  if (sections.goodFound) good = parseSkills(sections.goodRaw.join('\n'));
 
-  if (!must.length) {
-    var canonical = [];
-    Object.keys(SKILL_PATTERNS).forEach(function (key) {
-      var skills = getPatterns(key);
-      // Use the first pattern group to decide if the skill is mentioned anywhere.
-      var mentioned = false;
-      for (var i = 0; i < skills.length; i++) {
-        if (matchesPhrase(text, skills[i])) { mentioned = true; break; }
-      }
-      if (mentioned) canonical.push(key);
-    });
-    // Keep display names from the alias table where we have one.
-    var seen = {};
-    canonical.forEach(function (key) {
-      var display = key.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-      Object.keys(SKILL_ALIASES).forEach(function (alias) {
-        if (SKILL_ALIASES[alias].toLowerCase() === key) {
-          display = SKILL_ALIASES[alias];
-          if (seen[display.toLowerCase()]) return;
-        }
-      });
-      if (!seen[display.toLowerCase()]) {
-        seen[display.toLowerCase()] = true;
-        must.push(display);
-      }
-    });
-    must = must.slice(0, 6);
+  /* No explicit Must-have list: only skills whose phrases actually occur in the JD.
+     The title is removed first so role nouns like "Sales Executive" do not become skills,
+     and "reporting to ..." (who the role reports to) is not treated as a reporting skill. */
+  if (!sections.mustFound) {
+    var fallbackText = sections.otherLines.join('\n');
+    if (title && title !== 'Untitled role') {
+      fallbackText = fallbackText.replace(new RegExp(escapeRegExp(title), 'gi'), ' ');
+    }
+    fallbackText = fallbackText.replace(/\breporting\s+to\b[^.\n;]*/gi, ' ');
+    must = detectMentionedSkills(fallbackText).map(skillDisplay);
   }
 
   // Remove duplicates and overlap between the two lists.
@@ -161,8 +393,8 @@ function buildScorecard(jdText) {
   return {
     title: title,
     location: location,
-    expMin: expMin,
-    expMax: expMax,
+    expMin: exp.min,
+    expMax: exp.max,
     budgetLpa: budget === null || isNaN(budget) ? '' : budget,
     noticeDays: notice === null || isNaN(notice) ? '' : notice,
     must: must,
@@ -269,7 +501,7 @@ function evaluateCandidate(sc, cand) {
     goodCount: goodMatched.length,
     goodTotal: (sc.good || []).length,
     fit: fit,
-    fitLabel: fit === 'strong' ? 'Strong fit - call' : (fit === 'call' ? 'Worth a call' : 'Gap - likely no')
+    fitLabel: fit === 'strong' ? 'Strong fit - call' : (fit === 'call' ? 'Worth a call' : 'Gap - probe on call')
   };
 }
 
@@ -372,7 +604,9 @@ function buildCustomCandidate(input, id) {
   var summary = String(data.summary || '').trim();
 
   if (!name) errors.push('Candidate name is required.');
+  else if (name.length > 80) errors.push('Candidate name must be 80 characters or fewer.');
   if (!location) errors.push('Location is required.');
+  else if (location.length > 60) errors.push('Location must be 60 characters or fewer.');
   if (summary.length < 20) errors.push('Resume text must be at least 20 characters.');
 
   function readNumber(v, label, min) {

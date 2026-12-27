@@ -62,6 +62,113 @@
       eq(custom.budgetLpa, 2.5, 'custom JD budget');
       eq(custom.noticeDays, 15, 'custom JD notice');
 
+      // ---- natural-language JD parsing (no "Label: value" lines required) ----
+      var jdHrNatural = [
+        'We are hiring an HR Recruiter for our Mumbai office.',
+        'Requirements:',
+        '- 1 to 3 years of experience in recruitment',
+        '- Good communication skills',
+        '- Hands-on with MS Excel',
+        '- Experience with Naukri and LinkedIn',
+        '- Salary budget 4.5 LPA, notice period 30 days'
+      ].join('\n');
+      var scHrNatural = buildScorecard(jdHrNatural);
+      eq(scHrNatural.title, 'HR Recruiter', 'natural HR: title');
+      eq(scHrNatural.location, 'Mumbai', 'natural HR: location');
+      eq([scHrNatural.expMin, scHrNatural.expMax], [1, 3], 'natural HR: experience');
+      eq([scHrNatural.budgetLpa, scHrNatural.noticeDays], [4.5, 30], 'natural HR: budget and notice');
+      eq(scHrNatural.must, ['Recruitment', 'Communication', 'MS Excel', 'Naukri', 'LinkedIn'], 'natural HR: only mentioned skills as must-have');
+      eq(scHrNatural.good, [], 'natural HR: no invented good-to-have skills');
+
+      var jdSalesNatural = 'We are hiring a Sales Executive for our Mumbai office. Requirements: - 1 to 4 years of experience - Good communication skills - MS Excel and CRM tools like Zoho - Salary budget 5 LPA, notice period 30 days';
+      var scSalesNatural = buildScorecard(jdSalesNatural);
+      eq(scSalesNatural.title, 'Sales Executive', 'natural Sales: title');
+      eq(scSalesNatural.location, 'Mumbai', 'natural Sales: location');
+      eq([scSalesNatural.expMin, scSalesNatural.expMax], [1, 4], 'natural Sales: experience');
+      eq([scSalesNatural.budgetLpa, scSalesNatural.noticeDays], [5, 30], 'natural Sales: budget and notice');
+      eq(scSalesNatural.must, ['Communication', 'MS Excel', 'CRM', 'Zoho'], 'natural Sales: only mentioned skills as must-have');
+      eq(scSalesNatural.good, [], 'natural Sales: no spelling-error / title / reporting-to noise');
+
+      var jdBackOfficeNatural = [
+        'We are looking for a Back Office Executive for our Pune office.',
+        '- 0 to 2 years experience',
+        '- Accurate data entry and MS Excel',
+        '- Good written English',
+        '- Reporting to the Accounts Manager',
+        '- Salary up to Rs 3.2 LPA; notice period 15 days'
+      ].join('\n');
+      var scBackOfficeNatural = buildScorecard(jdBackOfficeNatural);
+      eq(scBackOfficeNatural.title, 'Back Office Executive', 'natural Back Office: title');
+      eq(scBackOfficeNatural.location, 'Pune', 'natural Back Office: location');
+      eq([scBackOfficeNatural.expMin, scBackOfficeNatural.expMax], [0, 2], 'natural Back Office: experience');
+      eq([scBackOfficeNatural.budgetLpa, scBackOfficeNatural.noticeDays], [3.2, 15], 'natural Back Office: budget and notice');
+      eq(scBackOfficeNatural.must, ['Accuracy', 'Data entry', 'MS Excel', 'English'], 'natural Back Office: mentioned skills, and reporting-to is not Reporting');
+      eq(scBackOfficeNatural.good, [], 'natural Back Office: no invented good-to-have skills');
+
+      var jdCampusNatural = [
+        'We are hiring a Campus Trainee - Operations for our Nashik office.',
+        'Fresher or 0-1 years of experience.',
+        'Requirements:',
+        '1. Good communication skills in English',
+        '2. MS Excel and MS Word',
+        '3. Data entry with accuracy',
+        '4. Willing to learn; knowledge of email is a plus',
+        'Budget: Rs 3 LPA. Notice: immediate joiner.'
+      ].join('\n');
+      var scCampusNatural = buildScorecard(jdCampusNatural);
+      eq(scCampusNatural.title, 'Campus Trainee - Operations', 'natural Campus: title');
+      eq(scCampusNatural.location, 'Nashik', 'natural Campus: location');
+      eq([scCampusNatural.expMin, scCampusNatural.expMax], [0, 1], 'natural Campus: experience');
+      eq([scCampusNatural.budgetLpa, scCampusNatural.noticeDays], [3, 0], 'natural Campus: budget and immediate joiner = 0 notice');
+      eq(scCampusNatural.must, ['Communication', 'English', 'MS Excel', 'MS Word', 'Data entry', 'Accuracy', 'Learning attitude', 'Email'], 'natural Campus: numbered-line skills, only mentioned');
+      eq(scCampusNatural.good, [], 'natural Campus: no invented good-to-have skills');
+
+      var jdFieldNatural = [
+        'We are hiring for a Field Service Engineer at our Nashik branch.',
+        '- 2+ years of experience in electrical troubleshooting and installation',
+        '- Diploma or ITI preferred',
+        '- Must own a two-wheeler and be willing to travel for field visits',
+        '- Basic PLC knowledge and MS Excel',
+        '- Up to Rs 4.5 LPA; notice period two months'
+      ].join('\n');
+      var scFieldNatural = buildScorecard(jdFieldNatural);
+      eq(scFieldNatural.title, 'Field Service Engineer', 'natural Field role: title');
+      eq(scFieldNatural.location, 'Nashik', 'natural Field role: location');
+      eq([scFieldNatural.expMin, scFieldNatural.expMax], [2, 4], 'natural Field role: 2+ years experience');
+      eq([scFieldNatural.budgetLpa, scFieldNatural.noticeDays], [4.5, 60], 'natural Field role: budget and two-month notice');
+      eq(scFieldNatural.must, ['Electrical', 'Troubleshooting', 'Installation', 'Two-wheeler', 'Travel', 'Field work', 'PLC', 'MS Excel'], 'natural Field role: mentioned technical/field skills');
+      eq(scFieldNatural.good, [], 'natural Field role: no invented good-to-have skills');
+
+      var jdBlockList = [
+        'We are hiring a Sales Executive for our Mumbai office.',
+        'Experience: 1-4 years',
+        'Budget: 5 LPA',
+        'Notice period: 30 days',
+        '',
+        'Must-have:',
+        '- Good communication skills',
+        '- MS Excel and CRM tools like Zoho',
+        'Good-to-have:',
+        '- Lead generation',
+        '- Cold calling',
+        '- Negotiation',
+        '',
+        'Responsibilities:',
+        '- Meet sales targets and update CRM'
+      ].join('\n');
+      var scBlockList = buildScorecard(jdBlockList);
+      eq(scBlockList.title, 'Sales Executive', 'block list JD: title');
+      eq(scBlockList.location, 'Mumbai', 'block list JD: location');
+      eq([scBlockList.expMin, scBlockList.expMax, scBlockList.budgetLpa, scBlockList.noticeDays], [1, 4, 5, 30], 'block list JD: numbers');
+      eq(scBlockList.must, ['Communication', 'MS Excel', 'CRM', 'Zoho'], 'block list JD: bulleted Must-have block parsed');
+      eq(scBlockList.good, ['Lead generation', 'Cold calling', 'Negotiation'], 'block list JD: bulleted Good-to-have block parsed');
+
+      // explicit sections win over skill words in the rest of the JD
+      var jdMustOnly = 'Role: Sales Executive\nLocation: Mumbai\nMust-have: communication, MS Excel\nGood-to-have:\n- CRM\n\nResponsibilities: update CRM tools and prepare sales targets.';
+      var scMustOnly = buildScorecard(jdMustOnly);
+      eq(scMustOnly.must, ['Communication', 'MS Excel'], 'explicit Must-have list wins over body mention');
+      eq(scMustOnly.good, ['CRM'], 'Good-to-have block parsed without pulling in body skills');
+
       // ---- phrase matching should not be fooled by "excellent" ----
       log(!matchesPhrase('excellent communication skills', 'excel'), 'excel does not match excellent');
       log(matchesPhrase('worked in MS Excel daily', 'excel'), 'excel matches MS Excel');
@@ -139,6 +246,80 @@
       log(ccBad.ok === false && ccBad.errors.length >= 5, 'custom resume input rejects missing fields', JSON.stringify(ccBad.errors));
       var ccBad2 = buildCustomCandidate({ name: 'G', exp: '1', location: 'Pune', noticeDays: '-5', expectedLpa: '0', summary: customSummary }, 'x');
       log(ccBad2.ok === false && ccBad2.errors.some(function (e) { return e.indexOf('Notice period') !== -1; }) && ccBad2.errors.some(function (e) { return e.indexOf('Expected pay') !== -1; }), 'custom resume input rejects negative notice and zero pay', JSON.stringify(ccBad2.errors));
+      var ccLongName = buildCustomCandidate({ name: new Array(82).join('A'), exp: '1', location: 'Mumbai', noticeDays: '30', expectedLpa: '3', summary: customSummary }, 'x');
+      log(ccLongName.ok === false && ccLongName.errors.some(function (e) { return e.indexOf('80 characters') !== -1; }), 'custom resume input rejects names over 80 characters', JSON.stringify(ccLongName.errors));
+      var ccLongLoc = buildCustomCandidate({ name: 'G', exp: '1', location: new Array(62).join('P'), noticeDays: '30', expectedLpa: '3', summary: customSummary }, 'x');
+      log(ccLongLoc.ok === false && ccLongLoc.errors.some(function (e) { return e.indexOf('60 characters') !== -1; }), 'custom resume input rejects locations over 60 characters', JSON.stringify(ccLongLoc.errors));
+
+      // ---- add a resume: three varied resume styles ----
+      // Style 1: plain paragraph.
+      var stylePlainText = '1.5 years as an HR assistant in Mumbai. Sourced candidates through Naukri and screened resumes for junior roles. Kept daily trackers in MS Excel. Notice period 30 days. Expected salary 3.8 LPA.';
+      var stylePlain = buildCustomCandidate({ name: 'Plain Style', exp: '1.5', location: 'Mumbai', noticeDays: '30', expectedLpa: '3.8', summary: stylePlainText }, 'style-plain');
+      log(stylePlain.ok === true, 'plain paragraph resume passes validation');
+      var evPlain = evaluateCandidate(scHr, stylePlain.candidate);
+      eq(evPlain.mustMissing, ['Communication'], 'plain paragraph: missing must-have becomes a confirm-in-call gap');
+      eq(evPlain.flags, [], 'plain paragraph: no TO CONFIRM flags when pay, notice, location and experience fit');
+      eq(evPlain.mustMatched[0], { skill: 'Sourcing', evidence: 'Sourced candidates through Naukri and screened resumes for junior roles.' }, 'plain paragraph: exact proof quote for Sourcing');
+      eq(evPlain.mustMatched[2].evidence, 'Kept daily trackers in MS Excel.', 'plain paragraph: exact proof quote for MS Excel');
+      eq(evPlain.fitLabel, 'Worth a call', 'plain paragraph: draft fit label');
+
+      // Style 2: bulleted resume (triggers all three TO CONFIRM flags: location, notice, budget).
+      var styleBulletText = [
+        '- Sourced profiles on Naukri for sales roles',
+        '- Screened 30 resumes a day and ran phone screens',
+        '- Strong written communication with clients',
+        '- Maintained trackers in MS Excel',
+        '- Notice period: 60 days',
+        '- Expected salary: 4.8 LPA'
+      ].join('\n');
+      var styleBullet = buildCustomCandidate({ name: 'Bullet Style', exp: '1', location: 'Pune', noticeDays: '60', expectedLpa: '4.8', summary: styleBulletText }, 'style-bullet');
+      log(styleBullet.ok === true, 'bulleted resume passes validation');
+      var evBullet = evaluateCandidate(scHr, styleBullet.candidate);
+      eq(evBullet.mustCount + '/' + evBullet.mustTotal, '4/4', 'bulleted resume: all four must-haves found');
+      eq(evBullet.mustMatched.map(function (m) { return m.evidence; }), [
+        'Sourced profiles on Naukri for sales roles',
+        'Screened 30 resumes a day and ran phone screens',
+        'Strong written communication with clients',
+        'Maintained trackers in MS Excel'
+      ], 'bulleted resume: proof quotes are exact resume lines with list markers stripped');
+      eq(evBullet.flags.map(function (f) { return f.type; }), ['location', 'notice', 'budget'], 'bulleted resume: TO CONFIRM flags for location, notice and budget');
+      log(evBullet.flags[1].text.indexOf('Notice: 60 days') !== -1 && evBullet.flags[2].text.indexOf('Rs 4.8 LPA') !== -1, 'bulleted resume: TO CONFIRM flag text includes the actual numbers');
+      eq(evBullet.fitLabel, 'Gap - probe on call', 'bulleted resume: gap label says probe on call, not likely no');
+      var styleReport = buildReportText(scHr, [styleBullet.candidate], {}, {}, {}, null, '');
+      log(styleReport.indexOf('- Draft fit: Gap - probe on call') !== -1, 'report uses the renamed Gap - probe on call label');
+      log(styleReport.indexOf('- To confirm:') !== -1 && styleReport.indexOf('Notice: 60 days (role prefers 30 days or less)') !== -1 && styleReport.indexOf('Expected pay: Rs 4.8 LPA (budget: up to Rs 4.2 LPA)') !== -1, 'report lists TO CONFIRM flags for a flagged resume');
+      log(styleReport.indexOf('"Sourced profiles on Naukri for sales roles"') !== -1, 'report keeps the proof quote for a bulleted resume');
+      var csvBullet = buildDecisionsCsv(scHr, [styleBullet.candidate], {});
+      log(csvBullet.indexOf('"Gap - probe on call"') !== -1 && csvBullet.indexOf('likely no') === -1, 'CSV uses the renamed fit label');
+
+      // Style 3: messy one-line resume with odd punctuation and shorthand.
+      var styleMessyText = '2 yrs hr exec mumbai... sourced candidates thru naukri!! screened resumes daily; ms excel tracker; notice 45 days; expected 4.5 lpa ... call me';
+      var styleMessy = buildCustomCandidate({ name: 'Messy Style', exp: '2', location: 'Mumbai', noticeDays: '45', expectedLpa: '4.5', summary: styleMessyText }, 'style-messy');
+      log(styleMessy.ok === true, 'messy resume passes validation');
+      var evMessy = evaluateCandidate(scHr, styleMessy.candidate);
+      eq(evMessy.mustMatched.map(function (m) { return m.skill; }), ['Sourcing', 'Screening', 'MS Excel'], 'messy resume: all three mentioned must-haves matched');
+      eq(evMessy.mustMatched.map(function (m) { return m.evidence; }), [
+        'sourced candidates thru naukri!!',
+        'screened resumes daily; ms excel tracker; notice 45 days; expected 4.5 lpa ...',
+        'screened resumes daily; ms excel tracker; notice 45 days; expected 4.5 lpa ...'
+      ], 'messy resume: proof quotes stay exact despite messy punctuation');
+      eq(evMessy.mustMissing, ['Communication'], 'messy resume: missing must-have is flagged as a gap, not assumed');
+      eq(evMessy.flags.map(function (f) { return f.type; }), ['notice', 'budget'], 'messy resume: TO CONFIRM flags for notice and budget');
+      eq(evMessy.fitLabel, 'Worth a call', 'messy resume: draft fit label');
+
+      // HTML escaping: markup must stay literal text in stored data and be escaped when rendered.
+      eq(escapeHtml('<script>alert("x")<\/script> & \'quote\''), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;quote&#39;', 'escapeHtml escapes tags, quotes and ampersands');
+      var ccXss = buildCustomCandidate({ name: '<img src=x onerror=alert(1)>', exp: '1', location: 'Mumbai', noticeDays: '30', expectedLpa: '3', summary: '<b>Sourced</b> candidates via <script>alert(1)<\/script> Naukri; screened resumes with strong communication and MS Excel.' }, 'xss');
+      log(ccXss.ok === true, 'custom resume validation accepts HTML-like text as literal resume content');
+      var evXss = ccXss.ok ? evaluateCandidate(scHr, ccXss.candidate) : null;
+      log(evXss !== null && evXss.mustCount === 4 && evXss.fit === 'strong', 'HTML-like resume text still screens correctly');
+      log(evXss !== null && evXss.mustMatched[0].evidence.indexOf('<b>Sourced</b>') !== -1, 'HTML-like resume proof keeps raw text in state (escaped only on render)');
+
+      // Draft fit labels: a gap is a prompt to probe on the call, never an auto-rejection.
+      eq(evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][0]).fitLabel, 'Strong fit - call', 'fit label for strong fit');
+      eq(evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][1]).fitLabel, 'Worth a call', 'fit label for worth a call');
+      eq(evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][3]).fitLabel, 'Gap - probe on call', 'fit label for gap');
+      log(evaluateCandidate(scHr, CANDIDATES['hr-recruiter'][3]).fitLabel.indexOf('likely no') === -1, 'fit labels never say likely no');
 
       // ---- CSV export ----
       var csvCands = [

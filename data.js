@@ -19,9 +19,32 @@ var SKILL_PATTERNS = {
   'tally': ['tally', 'tally erp'],
   'campus': ['campus', 'college placement', 'campus drive'],
   'sales': ['sales', 'business development', 'cold call'],
-  'field work': ['field work', 'field visits', 'field sales'],
-  'travel': ['travel', 'two-wheeler', 'field visits'],
-  'learning attitude': ['quick learner', 'willing to learn', 'eager to learn', 'learning attitude']
+  'field work': ['field work', 'field visits'],
+  'travel': ['travel', 'travelling', 'traveling'],
+  'learning attitude': ['quick learner', 'willing to learn', 'eager to learn', 'learning attitude'],
+  'crm': ['crm', 'customer relationship management'],
+  'zoho': ['zoho', 'zoho crm'],
+  'salesforce': ['salesforce', 'sales force'],
+  'hubspot': ['hubspot'],
+  'lead generation': ['lead generation', 'lead gen', 'lead-generation', 'generate leads', 'generating leads', 'lead pipeline'],
+  'cold calling': ['cold calling', 'cold calls', 'cold call'],
+  'negotiation': ['negotiation', 'negotiations', 'negotiating', 'negotiate'],
+  'sales targets': ['sales target', 'sales targets', 'monthly target', 'monthly targets', 'quarterly target', 'quarterly targets', 'target achievement', 'achieve targets', 'achieving targets', 'meeting targets', 'meet targets'],
+  'field sales': ['field sales', 'door-to-door sales', 'door to door sales', 'on-field sales', 'on field sales'],
+  'b2b sales': ['b2b sales', 'b2b'],
+  'telecalling': ['telecalling', 'tele calling', 'tele-sales', 'telesales', 'tele sales'],
+  'client handling': ['client handling', 'client coordination', 'client servicing', 'client management'],
+  'relationship management': ['relationship management', 'client relationship', 'client relationships', 'customer relationship', 'customer relationships'],
+  'product demo': ['product demo', 'product demos', 'product demonstration', 'product demonstrations'],
+  'presentation': ['presentation', 'presentations', 'presentation skills', 'powerpoint', 'ppt'],
+  'business development': ['business development'],
+  'troubleshooting': ['troubleshooting', 'troubleshoot'],
+  'installation': ['installation', 'installing', 'installations'],
+  'maintenance': ['maintenance', 'preventive maintenance', 'repair', 'repairs', 'servicing'],
+  'electrical': ['electrical', 'electrical wiring', 'electrician'],
+  'plc': ['plc', 'plc programming'],
+  'mechanical': ['mechanical'],
+  'two-wheeler': ['two-wheeler', 'two wheeler']
 };
 
 var SKILL_ALIASES = {
@@ -51,8 +74,137 @@ var SKILL_ALIASES = {
   'sales': 'Sales',
   'field work': 'Field work',
   'travel': 'Travel',
-  'learning attitude': 'Learning attitude'
+  'learning attitude': 'Learning attitude',
+  'crm': 'CRM',
+  'zoho': 'Zoho',
+  'salesforce': 'Salesforce',
+  'hubspot': 'HubSpot',
+  'lead generation': 'Lead generation',
+  'cold calling': 'Cold calling',
+  'negotiation': 'Negotiation',
+  'sales targets': 'Sales targets',
+  'field sales': 'Field sales',
+  'b2b sales': 'B2B sales',
+  'business development': 'Business development',
+  'telecalling': 'Telecalling',
+  'client handling': 'Client handling',
+  'relationship management': 'Relationship management',
+  'product demo': 'Product demo',
+  'presentation': 'Presentation',
+  'troubleshooting': 'Troubleshooting',
+  'installation': 'Installation',
+  'maintenance': 'Maintenance',
+  'electrical': 'Electrical',
+  'plc': 'PLC',
+  'mechanical': 'Mechanical',
+  'two-wheeler': 'Two-wheeler'
 };
+
+/* Canonical display names for the skill keys used in SKILL_PATTERNS. */
+var SKILL_LABELS = {
+  'sourcing': 'Sourcing',
+  'screening': 'Screening',
+  'communication': 'Communication',
+  'ms excel': 'MS Excel',
+  'naukri': 'Naukri',
+  'linkedin': 'LinkedIn',
+  'recruitment': 'Recruitment',
+  'ms word': 'MS Word',
+  'ms office': 'MS Office',
+  'data entry': 'Data entry',
+  'reporting': 'Reporting',
+  'accuracy': 'Accuracy',
+  'english': 'English',
+  'email': 'Email',
+  'tally': 'Tally',
+  'campus': 'Campus',
+  'sales': 'Sales',
+  'field work': 'Field work',
+  'travel': 'Travel',
+  'learning attitude': 'Learning attitude',
+  'crm': 'CRM',
+  'zoho': 'Zoho',
+  'salesforce': 'Salesforce',
+  'hubspot': 'HubSpot',
+  'lead generation': 'Lead generation',
+  'cold calling': 'Cold calling',
+  'negotiation': 'Negotiation',
+  'sales targets': 'Sales targets',
+  'field sales': 'Field sales',
+  'b2b sales': 'B2B sales',
+  'telecalling': 'Telecalling',
+  'client handling': 'Client handling',
+  'relationship management': 'Relationship management',
+  'product demo': 'Product demo',
+  'presentation': 'Presentation',
+  'business development': 'Business development',
+  'troubleshooting': 'Troubleshooting',
+  'installation': 'Installation',
+  'maintenance': 'Maintenance',
+  'electrical': 'Electrical',
+  'plc': 'PLC',
+  'mechanical': 'Mechanical',
+  'two-wheeler': 'Two-wheeler'
+};
+
+/* Indian city dictionary for natural-language JDs. First alias is the display name.
+   Longer/overlapping names (Navi Mumbai, New Delhi) win because the earliest match is used. */
+var INDIAN_CITIES = [
+  { name: 'Mumbai', aliases: ['Mumbai'] },
+  { name: 'Navi Mumbai', aliases: ['Navi Mumbai'] },
+  { name: 'Thane', aliases: ['Thane'] },
+  { name: 'Pune', aliases: ['Pune'] },
+  { name: 'Nashik', aliases: ['Nashik', 'Nasik'] },
+  { name: 'Nagpur', aliases: ['Nagpur'] },
+  { name: 'Aurangabad', aliases: ['Aurangabad', 'Chhatrapati Sambhajinagar'] },
+  { name: 'Kolhapur', aliases: ['Kolhapur'] },
+  { name: 'Solapur', aliases: ['Solapur'] },
+  { name: 'Delhi', aliases: ['Delhi', 'New Delhi'] },
+  { name: 'NCR', aliases: ['NCR'] },
+  { name: 'Gurugram', aliases: ['Gurugram', 'Gurgaon'] },
+  { name: 'Noida', aliases: ['Noida', 'Greater Noida'] },
+  { name: 'Faridabad', aliases: ['Faridabad'] },
+  { name: 'Ghaziabad', aliases: ['Ghaziabad'] },
+  { name: 'Bengaluru', aliases: ['Bengaluru', 'Bangalore'] },
+  { name: 'Chennai', aliases: ['Chennai'] },
+  { name: 'Hyderabad', aliases: ['Hyderabad'] },
+  { name: 'Kolkata', aliases: ['Kolkata', 'Calcutta'] },
+  { name: 'Ahmedabad', aliases: ['Ahmedabad'] },
+  { name: 'Surat', aliases: ['Surat'] },
+  { name: 'Vadodara', aliases: ['Vadodara', 'Baroda'] },
+  { name: 'Rajkot', aliases: ['Rajkot'] },
+  { name: 'Gandhinagar', aliases: ['Gandhinagar'] },
+  { name: 'Indore', aliases: ['Indore'] },
+  { name: 'Bhopal', aliases: ['Bhopal'] },
+  { name: 'Jaipur', aliases: ['Jaipur'] },
+  { name: 'Jodhpur', aliases: ['Jodhpur'] },
+  { name: 'Udaipur', aliases: ['Udaipur'] },
+  { name: 'Kota', aliases: ['Kota'] },
+  { name: 'Lucknow', aliases: ['Lucknow'] },
+  { name: 'Kanpur', aliases: ['Kanpur'] },
+  { name: 'Agra', aliases: ['Agra'] },
+  { name: 'Varanasi', aliases: ['Varanasi'] },
+  { name: 'Meerut', aliases: ['Meerut'] },
+  { name: 'Chandigarh', aliases: ['Chandigarh'] },
+  { name: 'Mohali', aliases: ['Mohali'] },
+  { name: 'Amritsar', aliases: ['Amritsar'] },
+  { name: 'Ludhiana', aliases: ['Ludhiana'] },
+  { name: 'Jalandhar', aliases: ['Jalandhar'] },
+  { name: 'Coimbatore', aliases: ['Coimbatore'] },
+  { name: 'Kochi', aliases: ['Kochi', 'Cochin', 'Ernakulam'] },
+  { name: 'Thiruvananthapuram', aliases: ['Thiruvananthapuram', 'Trivandrum'] },
+  { name: 'Visakhapatnam', aliases: ['Visakhapatnam', 'Vizag'] },
+  { name: 'Vijayawada', aliases: ['Vijayawada'] },
+  { name: 'Mysuru', aliases: ['Mysuru', 'Mysore'] },
+  { name: 'Mangaluru', aliases: ['Mangaluru', 'Mangalore'] },
+  { name: 'Dehradun', aliases: ['Dehradun'] },
+  { name: 'Patna', aliases: ['Patna'] },
+  { name: 'Ranchi', aliases: ['Ranchi'] },
+  { name: 'Raipur', aliases: ['Raipur'] },
+  { name: 'Bhubaneswar', aliases: ['Bhubaneswar'] },
+  { name: 'Guwahati', aliases: ['Guwahati'] },
+  { name: 'Goa', aliases: ['Goa', 'Panaji'] }
+];
 
 var SAMPLE_ROLES = [
   {
@@ -116,6 +268,22 @@ var SAMPLE_ROLES = [
     ].join('\n')
   }
 ];
+
+/* Inserted by the "Use example format" button: a known-good explicit-format JD. */
+var EXAMPLE_JD_TEXT = [
+  'Role: Sales Executive',
+  'Location: Mumbai',
+  'Experience: 1-4 years',
+  'Budget: up to Rs 5 LPA',
+  'Notice period: 30 days or less',
+  '',
+  'Must-have: communication, MS Excel, CRM, Zoho',
+  'Good-to-have: lead generation, cold calling, negotiation',
+  '',
+  'What you will do:',
+  '- Follow up with leads and update CRM tools like Zoho',
+  '- Prepare daily sales trackers in MS Excel'
+].join('\n');
 
 var CANDIDATES = {
   'hr-recruiter': [
@@ -304,7 +472,7 @@ var STAGES = [
 
 var PILOT_WEEKS = [
   { week: 'Week 1', title: 'Map + measure', text: 'Shadow the current first pass on 5 real requirements. Record where time actually goes (read JD, screen resumes, prep questions). Agree the scorecard format.' },
-  { week: 'Week 2', title: 'Build', text: 'Small working version on an approved Saarthi 360 export (or pasted JD). No API needed.' },
+  { week: 'Week 2', title: 'Build', text: 'No Saarthi 360 API needed in Week 2 - pasted JD or approved export; LLM runs in an approved environment.' },
   { week: 'Week 3', title: 'Test side by side', text: 'Run one role family with one recruiter team and 2-3 franchise partners. Compare fit table with recruiter calls.' },
   { week: 'Week 4', title: 'Decide', text: 'Check first-pass time, agreement with recruiter decisions, and feedback. Integrate or stop.' }
 ];

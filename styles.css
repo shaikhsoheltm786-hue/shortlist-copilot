@@ -344,6 +344,15 @@ h4 { margin: 0 0 4px; font-size: 14.5px; }
 
 .no-margin { margin: 0; }
 
+.hint.demo-note {
+  background: #FFF7D6;
+  border-left: 4px solid var(--orange);
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
